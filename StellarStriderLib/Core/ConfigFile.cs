@@ -110,7 +110,8 @@ namespace StellarStriderLib.Core
                 if (File.Exists(_path))
                 {
                     var backup = _preserveOriginal
-                        ? Path.Combine(Path.GetDirectoryName(_path), "config.invalid-" + writeId + ".json")
+                        ? Path.Combine(Path.GetDirectoryName(_path),
+                            Path.GetFileNameWithoutExtension(_path) + ".invalid-" + writeId + ".json")
                         : null;
                     File.Replace(temporary, _path, backup);
                 }

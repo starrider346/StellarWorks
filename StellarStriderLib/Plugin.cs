@@ -55,6 +55,7 @@ namespace StellarStriderLib
         {
             CheckThread();
             ModOptionsMenu.Install(HarmonyInstance);
+            ModKeybindMenu.Install(HarmonyInstance);
             try
             {
                 GameHooks.Install(HarmonyInstance);
@@ -80,7 +81,11 @@ namespace StellarStriderLib
             }
         }
 
-        public override void OnLateInitializeMelon() => StriderConfig.SaveDefaults();
+        public override void OnLateInitializeMelon()
+        {
+            StriderKeybinds.EnableActions();
+            StriderConfig.SaveDefaults();
+        }
 
         public override void OnUpdate()
         {
@@ -199,6 +204,8 @@ namespace StellarStriderLib
         {
             PerformanceProfiler.Close();
             LoadingScreen.Shutdown();
+            ModKeybindPanel.CancelCapture();
+            StriderKeybinds.Shutdown();
             if (!_initialized)
             {
                 return;

@@ -15,6 +15,7 @@ namespace StellarStriderLib.Runtime
     internal sealed class ModOptionsPanel : MonoBehaviour
     {
         private readonly List<OptionBinding> _bindings = new();
+        private readonly List<SliderListView> _sliderLists = new();
 
         internal sealed class Controls
         {
@@ -52,8 +53,10 @@ namespace StellarStriderLib.Runtime
                         panel.AddOption(content, scroll, category.Config, option, controls);
                     else if (entry is OptionsContent display)
                         AddContent(content, display, controls.Font);
+                    else if (entry is OptionsSliderList sliders)
+                        panel._sliderLists.Add(new SliderListView(content, scroll, controls, sliders));
                 }
-                panel.RefreshInteractivity();
+                panel.Update();
             }
             finally
             {
@@ -94,7 +97,12 @@ namespace StellarStriderLib.Runtime
             }
         }
 
-        private void Update() => RefreshInteractivity();
+        private void Update()
+        {
+            foreach (var sliders in _sliderLists)
+                sliders.Refresh();
+            RefreshInteractivity();
+        }
 
         private void RefreshInteractivity()
         {
@@ -107,30 +115,7 @@ namespace StellarStriderLib.Runtime
         private void AddOption(RectTransform content, ScrollRect scroll, ModConfig config, ConfigOption option,
             Controls controls)
         {
-            var row = OptionsLayout.Element(option.Setting.Id, content);
-            var layout = row.gameObject.AddComponent<HorizontalLayoutGroup>();
-            layout.spacing = 16;
-            layout.childAlignment = TextAnchor.MiddleLeft;
-            layout.childControlWidth = true;
-            layout.childControlHeight = true;
-            layout.childForceExpandWidth = false;
-            layout.childForceExpandHeight = false;
-
-            var label = Text(row, option.Label, controls.Font, 44, 66);
-            label.GetComponent<LayoutElement>().flexibleWidth = 1;
-
-            var fields = OptionsLayout.Element("Control", row);
-            var fieldSize = fields.gameObject.AddComponent<LayoutElement>();
-            fieldSize.minWidth = 220;
-            fieldSize.preferredWidth = 480;
-            var fieldLayout = fields.gameObject.AddComponent<HorizontalLayoutGroup>();
-            fieldLayout.spacing = 12;
-            fieldLayout.childAlignment = TextAnchor.MiddleLeft;
-            fieldLayout.childControlWidth = true;
-            fieldLayout.childControlHeight = true;
-            fieldLayout.childForceExpandWidth = false;
-            fieldLayout.childForceExpandHeight = false;
-
+            var row = CreateOptionRow(content, option.Setting.Id, option.Label, controls.Font, out _, out var fields);
             var status = Text(content, "", controls.Font, 32, 44);
             status.gameObject.name = option.Setting.Id + " Status";
             status.color = new Color(1f, .55f, .38f);
@@ -152,6 +137,36 @@ namespace StellarStriderLib.Runtime
             field.navigation = new Navigation { mode = Navigation.Mode.Automatic };
             OptionsLayout.RevealWhenSelected(field.gameObject, scroll);
             field.gameObject.SetActive(true);
+        }
+
+        private static RectTransform CreateOptionRow(Transform content, string id, string title, TMP_FontAsset font,
+            out TextMeshProUGUI label, out RectTransform fields)
+        {
+            var row = OptionsLayout.Element(id, content);
+            var layout = row.gameObject.AddComponent<HorizontalLayoutGroup>();
+            layout.spacing = 16;
+            layout.childAlignment = TextAnchor.MiddleLeft;
+            layout.childControlWidth = true;
+            layout.childControlHeight = true;
+            layout.childForceExpandWidth = false;
+            layout.childForceExpandHeight = false;
+
+            label = Text(row, title, font, 44, 66);
+            label.GetComponent<LayoutElement>().flexibleWidth = 1;
+
+            fields = OptionsLayout.Element("Control", row);
+            var fieldSize = fields.gameObject.AddComponent<LayoutElement>();
+            fieldSize.minWidth = 220;
+            fieldSize.preferredWidth = 480;
+            var fieldLayout = fields.gameObject.AddComponent<HorizontalLayoutGroup>();
+            fieldLayout.spacing = 12;
+            fieldLayout.childAlignment = TextAnchor.MiddleLeft;
+            fieldLayout.childControlWidth = true;
+            fieldLayout.childControlHeight = true;
+            fieldLayout.childForceExpandWidth = false;
+            fieldLayout.childForceExpandHeight = false;
+
+            return row;
         }
 
         private static TextMeshProUGUI Text(Transform parent, string value, TMP_FontAsset font, int size, int height)
@@ -182,6 +197,17 @@ namespace StellarStriderLib.Runtime
 
         private static Slider AddSlider(Transform row, OptionBinding binding, Controls controls)
         {
+            var wholeNumbers = binding.Option.Setting.Type == typeof(int);
+            var slider = AddSlider(row, controls, (float)binding.Option.Min.Value, (float)binding.Option.Max.Value,
+                wholeNumbers, "", value => binding.Commit(wholeNumbers ? (object)Mathf.RoundToInt(value) : value),
+                out var restore, out _);
+            binding.RestoreWith(restore);
+            return slider;
+        }
+
+        private static Slider AddSlider(Transform row, Controls controls, float min, float max, bool wholeNumbers,
+            string suffix, Action<float> commit, out Action<object> restore, out OptionsSliderEdit edit)
+        {
             var slider = CloneControl(controls.Slider, row, 104, 344, 64);
             LayoutSlider(slider);
             var readout = Text(row, "", controls.Font, 40, 64);
@@ -194,18 +220,17 @@ namespace StellarStriderLib.Runtime
             readout.fontSizeMin = 16;
             readout.fontSizeMax = 40;
             slider.onValueChanged = new Slider.SliderEvent();
-            slider.minValue = (float)binding.Option.Min.Value;
-            slider.maxValue = (float)binding.Option.Max.Value;
-            slider.wholeNumbers = binding.Option.Setting.Type == typeof(int);
-            var edit = slider.gameObject.AddComponent<OptionsSliderEdit>();
-            edit.Initialize(slider, value => binding.Commit(slider.wholeNumbers ? (object)Mathf.RoundToInt(value) : value));
-            slider.onValueChanged.AddListener(value => readout.text = Format(value));
-            binding.RestoreWith(value =>
+            slider.minValue = min;
+            slider.maxValue = max;
+            slider.wholeNumbers = wholeNumbers;
+            edit = slider.gameObject.AddComponent<OptionsSliderEdit>();
+            edit.Initialize(slider, commit);
+            slider.onValueChanged.AddListener(value => readout.text = Format(value) + suffix);
+            restore = value =>
             {
-                var numeric = Convert.ToSingle(value);
-                slider.SetValueWithoutNotify(numeric);
-                readout.text = Format(value);
-            });
+                slider.SetValueWithoutNotify(Convert.ToSingle(value));
+                readout.text = Format(value) + suffix;
+            };
             return slider;
         }
 
@@ -304,6 +329,176 @@ namespace StellarStriderLib.Runtime
             if (type == typeof(float))
                 return float.TryParse(text, NumberStyles.Float, culture, out var single) ? single : (object)null;
             return double.TryParse(text, NumberStyles.Float, culture, out var number) ? number : (object)null;
+        }
+
+        private sealed class SliderListView
+        {
+            private readonly RectTransform _root;
+            private readonly ScrollRect _scroll;
+            private readonly Controls _controls;
+            private readonly OptionsSliderList _list;
+            private readonly Dictionary<string, SliderRow> _rows = new(StringComparer.Ordinal);
+            private readonly HashSet<string> _nextIds = new(StringComparer.Ordinal);
+            private readonly List<string> _departed = new();
+            private IReadOnlyList<ModOptionsSliderRow> _snapshot;
+            private bool _providerFailed;
+
+            internal SliderListView(RectTransform content, ScrollRect scroll, Controls controls, OptionsSliderList list)
+            {
+                _scroll = scroll;
+                _controls = controls;
+                _list = list;
+                _root = OptionsLayout.Element(list.Heading, content);
+                var layout = _root.gameObject.AddComponent<VerticalLayoutGroup>();
+                layout.childControlHeight = true;
+                layout.childControlWidth = true;
+                layout.childForceExpandHeight = false;
+                layout.spacing = 14;
+                AddContent(_root, new OptionsContent(OptionsContentKind.Subheader, list.Heading), controls.Font);
+                _root.gameObject.SetActive(false);
+            }
+
+            internal void Refresh()
+            {
+                IReadOnlyList<ModOptionsSliderRow> snapshot;
+                try
+                {
+                    snapshot = _list.GetRows() ?? throw new InvalidOperationException("The slider list returned null.");
+                    if (ReferenceEquals(snapshot, _snapshot))
+                    {
+                        _providerFailed = false;
+                        return;
+                    }
+                    _nextIds.Clear();
+                    foreach (var row in snapshot)
+                    {
+                        if (row == null || !_nextIds.Add(row.Id))
+                            throw new InvalidOperationException("Slider rows must have unique IDs.");
+                    }
+                    _providerFailed = false;
+                }
+                catch (Exception error)
+                {
+                    if (!_providerFailed)
+                        MelonLogger.Warning($"Could not refresh slider list {_list.Heading}. {error.Message}");
+                    _providerFailed = true;
+                    return;
+                }
+
+                _departed.Clear();
+                foreach (var existing in _rows.Keys)
+                {
+                    if (!_nextIds.Contains(existing)) _departed.Add(existing);
+                }
+                foreach (var id in _departed)
+                {
+                    _rows[id].Remove();
+                    _rows.Remove(id);
+                }
+
+                for (var i = 0; i < snapshot.Count; i++)
+                {
+                    var row = snapshot[i];
+                    if (!_rows.TryGetValue(row.Id, out var view))
+                    {
+                        view = new SliderRow(_root, _scroll, _controls, _list, row);
+                        _rows.Add(row.Id, view);
+                    }
+                    view.Refresh(row, i + 1);
+                }
+                _root.gameObject.SetActive(snapshot.Count > 0);
+                _snapshot = snapshot;
+            }
+
+            private sealed class SliderRow
+            {
+                private readonly RectTransform _root;
+                private readonly TextMeshProUGUI _label;
+                private readonly TextMeshProUGUI _status;
+                private readonly Slider _slider;
+                private readonly OptionsSliderEdit _edit;
+                private readonly Action<object> _restore;
+                private ModOptionsSliderRow _row;
+
+                internal SliderRow(Transform parent, ScrollRect scroll, Controls controls, OptionsSliderList list,
+                    ModOptionsSliderRow row)
+                {
+                    _root = OptionsLayout.Element(row.Id, parent);
+                    var layout = _root.gameObject.AddComponent<VerticalLayoutGroup>();
+                    layout.childControlWidth = true;
+                    layout.childControlHeight = true;
+                    layout.childForceExpandHeight = false;
+                    CreateOptionRow(_root, "Setting", row.Label, controls.Font, out _label, out var fields);
+                    _label.textWrappingMode = TextWrappingModes.NoWrap;
+                    _label.overflowMode = TextOverflowModes.Ellipsis;
+                    _status = Text(_root, "", controls.Font, 32, 44);
+                    _status.color = new Color(1f, .55f, .38f);
+                    _status.gameObject.SetActive(false);
+                    _slider = AddSlider(fields, controls, list.Min, list.Max, true, list.Suffix,
+                        value => Commit(Mathf.RoundToInt(value)), out _restore, out _edit);
+                    _slider.name = "Slider";
+                    _slider.navigation = new Navigation { mode = Navigation.Mode.Automatic };
+                    OptionsLayout.RevealWhenSelected(_slider.gameObject, scroll);
+                    _slider.gameObject.SetActive(true);
+                }
+
+                internal void Refresh(ModOptionsSliderRow row, int siblingIndex)
+                {
+                    _row = row;
+                    _label.text = row.Label;
+                    _root.SetSiblingIndex(siblingIndex);
+                    if (!_edit.IsPending) Restore();
+                }
+
+                internal void Remove()
+                {
+                    _edit.Cancel();
+                    var events = EventSystem.current;
+                    if (events != null && events.currentSelectedGameObject == _slider.gameObject)
+                        events.SetSelectedGameObject(null);
+                    _root.gameObject.SetActive(false);
+                    Object.Destroy(_root.gameObject);
+                }
+
+                private void Commit(int value)
+                {
+                    var message = "";
+                    try
+                    {
+                        _row.SetValue(value);
+                    }
+                    catch (Exception error)
+                    {
+                        MelonLogger.Warning($"Could not save slider {_row.Id}. {error.Message}");
+                        message = "Could not save this setting.";
+                    }
+                    if (Restore())
+                    {
+                        _status.text = message;
+                        _status.gameObject.SetActive(message.Length > 0);
+                    }
+                }
+
+                private bool Restore()
+                {
+                    try
+                    {
+                        _restore(Mathf.Clamp(_row.GetValue(), (int)_slider.minValue, (int)_slider.maxValue));
+                        if (!_slider.interactable) _status.gameObject.SetActive(false);
+                        _slider.interactable = true;
+                        return true;
+                    }
+                    catch (Exception error)
+                    {
+                        if (_slider.interactable)
+                            MelonLogger.Warning($"Could not read slider {_row.Id}. {error.Message}");
+                        _slider.interactable = false;
+                        _status.text = "Could not read this setting.";
+                        _status.gameObject.SetActive(true);
+                        return false;
+                    }
+                }
+            }
         }
 
         private sealed class OptionBinding
@@ -444,6 +639,8 @@ namespace StellarStriderLib.Runtime
         }
 
         public void OnSubmit(BaseEventData eventData) => Commit();
+
+        internal bool IsPending => _pending;
 
         internal void Cancel()
         {

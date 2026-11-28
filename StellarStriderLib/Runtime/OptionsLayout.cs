@@ -61,7 +61,7 @@ namespace StellarStriderLib.Runtime
 
         public void OnSelect(BaseEventData eventData)
         {
-            var view = Scroll.viewport;
+            var view = Scroll.viewport != null ? Scroll.viewport : (RectTransform)Scroll.transform;
             var item = RectTransformUtility.CalculateRelativeRectTransformBounds(view, transform);
             var content = RectTransformUtility.CalculateRelativeRectTransformBounds(view, Scroll.content);
             var overflow = content.size.y - view.rect.height;

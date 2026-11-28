@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
+using StellarStriderLib.Core;
 
 namespace StellarStriderLib
 {
@@ -28,6 +29,23 @@ namespace StellarStriderLib
         /// <summary>Binds an int or float setting to a slider with inclusive bounds.</summary>
         public void RegisterSlider(string label, string configKey, float min, float max) =>
             Add(configKey, new ConfigOption(label, ConfigControl.Slider, min, max));
+
+        /// <summary>
+        /// Adds a named group of whole-number sliders. The provider runs on the Unity main thread
+        /// while the panel is open. Return a new snapshot when rows change and retain it otherwise.
+        /// IDs must be unique in the group. An empty snapshot hides the group.
+        /// </summary>
+        public void RegisterSliderList(string heading, int min, int max,
+            Func<IReadOnlyList<ModOptionsSliderRow>> getRows, string suffix = "")
+        {
+            if (string.IsNullOrWhiteSpace(heading))
+                throw new ArgumentException("A slider list requires a heading.", nameof(heading));
+            const int maxExactInteger = 1 << 24;
+            if (min >= max || min < -maxExactInteger || max > maxExactInteger)
+                throw new ArgumentOutOfRangeException(nameof(max), "Slider bounds must be distinct and exactly representable.");
+            if (getRows == null) throw new ArgumentNullException(nameof(getRows));
+            _options.Add(new OptionsSliderList(heading, min, max, getRows, suffix ?? ""));
+        }
 
         /// <summary>Binds a string setting to a single-line text field.</summary>
         public void RegisterText(string label, string configKey) =>
@@ -76,7 +94,36 @@ namespace StellarStriderLib
         }
     }
 
+    /// <summary>Describes a slider supplied by a mod. Values are written when an edit is committed.</summary>
+    public sealed class ModOptionsSliderRow
+    {
+        public string Id { get; }
+        public string Label { get; }
+        internal Func<int> GetValue { get; }
+        internal Action<int> SetValue { get; }
+
+        public ModOptionsSliderRow(string id, string label, Func<int> getValue, Action<int> setValue)
+        {
+            Id = Keys.Identifier(id);
+            if (string.IsNullOrWhiteSpace(label))
+                throw new ArgumentException("A slider row requires a label.", nameof(label));
+            Label = label;
+            GetValue = getValue ?? throw new ArgumentNullException(nameof(getValue));
+            SetValue = setValue ?? throw new ArgumentNullException(nameof(setValue));
+        }
+    }
+
     internal interface IOptionsEntry { }
+
+    internal sealed class OptionsSliderList(string heading, int min, int max,
+        Func<IReadOnlyList<ModOptionsSliderRow>> getRows, string suffix) : IOptionsEntry
+    {
+        internal readonly string Heading = heading;
+        internal readonly int Min = min;
+        internal readonly int Max = max;
+        internal readonly Func<IReadOnlyList<ModOptionsSliderRow>> GetRows = getRows;
+        internal readonly string Suffix = suffix;
+    }
 
     internal enum OptionsContentKind
     {
