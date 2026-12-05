@@ -3,7 +3,6 @@
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <Version>1.0.0</Version>
     <Authors>StriderDev</Authors>
     <RepositoryUrl>https://github.com/starrider346/stellarstriderlib</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
