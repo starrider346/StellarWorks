@@ -22,11 +22,14 @@ namespace StellarWorks.Game.Internal.UI
                 owner, prefix: nameof(ContentClosing));
             plan.Add(PatchTargets.Method(typeof(ControlKeybindInput), "StartRebinding", typeof(void)),
                 owner, prefix: nameof(CancelModCapture));
+            plan.Add(PatchTargets.Method(typeof(ResetKeybindsButton), nameof(ResetKeybindsButton.ResetKeybinds), typeof(void)),
+                owner, postfix: nameof(ResetModBindings));
         }
 
         private static void SelectorOpened(GameObject ____currentSelectorAMenu) => Options?.ObserveSelector(____currentSelectorAMenu);
         private static void ContentOpened(MenuButtonElement __0, GameObject ____currentMenu) => Options?.OpenContent(__0, ____currentMenu);
         private static void ContentClosing(GameObject ____currentMenu) => Options?.NativeContentClosing(____currentMenu);
         private static void CancelModCapture() => Options?.CancelCapture();
+        private static void ResetModBindings() => Options?.ResetModBindings();
     }
 }

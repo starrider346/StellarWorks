@@ -43,6 +43,7 @@ namespace StellarWorks.Game
         internal NativePartFactory Factory { get; private set; } = null!;
         internal NativeContent Definitions => Factory.Content;
         internal NativeOptions? Options { get; private set; }
+        internal NativeLoadingScreen? LoadingScreen { get; private set; }
         internal NativeConsole? Console { get; private set; }
         internal NativeConsoleCommands? ConsoleCommands { get; private set; }
         internal ContentPatches? Content { get; private set; }
@@ -54,6 +55,14 @@ namespace StellarWorks.Game
         internal bool WorldFailurePending => _failure != null;
 
         private static bool GuardMainGame() => Current?.CanStartWorld() ?? true;
+
+        private static void MainGameStartFailed(Exception? __exception)
+        {
+            if (__exception != null)
+            {
+                Current?.LoadingScreen?.Cancel();
+            }
+        }
 
         internal bool CanStartWorld()
         {
@@ -160,6 +169,7 @@ namespace StellarWorks.Game
         {
             if (_failure != null)
             {
+                LoadingScreen?.Cancel();
                 LastWorldError = _failure;
                 _failure = null;
                 var network = NetworkBridge.FindNetwork();
@@ -207,6 +217,10 @@ namespace StellarWorks.Game
                 FailWorld($"StellarWorks world stopped after an integration error: {error}");
             }
 
+            if (!WorldFailurePending)
+            {
+                LoadingScreen?.Update();
+            }
             Options?.Update();
             _keyboard?.Update(Options?.IsOpen == true, Options?.CapturingBinding == true);
         }
@@ -270,6 +284,7 @@ namespace StellarWorks.Game
 
         internal void EndLocalInterfaceSession()
         {
+            LoadingScreen?.Cancel();
             ConsoleCommands?.ResetWorld();
             if (Console != null)
             {

@@ -2,7 +2,9 @@ using global::Core.Services;
 using Players.Interface.Model;
 using Players.LocalClient.Controls.Input;
 using Saving.Interface.Services;
+using StellarWorks.API;
 using StellarWorks.Core;
+using StellarWorks.Input;
 using UI.Common;
 using UI.Interface.Model;
 using UnityEngine;
@@ -16,6 +18,7 @@ namespace StellarWorks.Game.Internal.UI
         private const int CommandHistoryLimit = 100;
         private readonly Action<string> _log;
         private readonly ConsoleService _console;
+        private readonly ModInputAction _toggle;
         private readonly List<InputAction> _suspended = new();
         private readonly List<string> _history = new(CommandHistoryLimit);
         private ConsoleView? _view;
@@ -32,14 +35,21 @@ namespace StellarWorks.Game.Internal.UI
         private int _historyIndex = -1;
         private string _draft = string.Empty;
 
-        internal NativeConsole(Action<string> log, ConsoleService console)
+        internal NativeConsole(Action<string> log, ConsoleService console, InputService input)
         {
             if (Application.isBatchMode || SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null)
             {
                 throw new InvalidOperationException("The command console requires graphical presentation.");
             }
             (_log, _console) = (log, console);
+            _toggle = input.Register(new ContentId("stellarworks", "toggle_console"),
+                new InputActionDefinition("Toggle Command Console", KeyChord.Parse("Backquote"))
+                {
+                    Contexts = InputContext.Title | InputContext.Gameplay
+                });
         }
+
+        internal KeyChord ToggleBinding => _toggle.Binding;
 
         internal static void DescribeInput(PatchPlan plan)
         {
@@ -87,7 +97,7 @@ namespace StellarWorks.Game.Internal.UI
             }
         }
 
-        internal bool Update(PlayerInput? player, bool mayOpen, bool mustClose)
+        internal bool Update(PlayerInput? player, bool mayOpen, bool mustClose, bool togglePressed)
         {
             if (_failed)
             {
@@ -100,11 +110,15 @@ namespace StellarWorks.Game.Internal.UI
 
                 if (keyboard != null && Application.isFocused)
                 {
-                    if (_open)
+                    if (_open && togglePressed)
+                    {
+                        Close();
+                    }
+                    else if (_open)
                     {
                         ReadInput(keyboard);
                     }
-                    else if (mayOpen && _closedFrame != Time.frameCount && TogglePressed(keyboard))
+                    else if (mayOpen && _closedFrame != Time.frameCount && togglePressed)
                     {
                         Open(player);
                     }
@@ -203,7 +217,7 @@ namespace StellarWorks.Game.Internal.UI
 
         private void ReadInput(Keyboard keyboard)
         {
-            if (TogglePressed(keyboard) || _player == null && keyboard.escapeKey.wasPressedThisFrame)
+            if (_player == null && keyboard.escapeKey.wasPressedThisFrame)
             {
                 Close();
                 return;
@@ -272,10 +286,6 @@ namespace StellarWorks.Game.Internal.UI
             }
             view.SetInput(_historyIndex < 0 ? _draft : _history[_historyIndex]);
         }
-
-        private static bool TogglePressed(Keyboard keyboard) => keyboard.backquoteKey.wasPressedThisFrame &&
-            !keyboard.ctrlKey.isPressed && !keyboard.altKey.isPressed && !keyboard.shiftKey.isPressed &&
-            !keyboard.leftMetaKey.isPressed && !keyboard.rightMetaKey.isPressed;
 
         private void Close()
         {

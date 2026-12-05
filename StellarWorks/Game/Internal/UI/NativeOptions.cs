@@ -142,6 +142,13 @@ namespace StellarWorks.Game.Internal.UI
 
         internal void CancelCapture() => _capture.Cancel();
 
+        internal void ResetModBindings()
+        {
+            _capture.Cancel();
+            _framework.Input.ResetBindings();
+            _keybindings?.RefreshAfterReset();
+        }
+
         internal void NativeContentClosing(GameObject menu)
         {
             if (menu != null && _content == menu)

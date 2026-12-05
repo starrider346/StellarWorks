@@ -3,6 +3,7 @@ using StellarWorks.Input;
 using TMPro;
 using UI.Options;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 namespace StellarWorks.Game.Internal.UI
@@ -11,6 +12,7 @@ namespace StellarWorks.Game.Internal.UI
     {
         private readonly Framework _framework;
         private readonly NativeBindingCapture _capture;
+        private readonly List<GameObject> _entries = new();
         private readonly List<BindingRow> _rows = new();
         private int _locale = -1;
 
@@ -24,35 +26,46 @@ namespace StellarWorks.Game.Internal.UI
             var row = content.Find("Interact");
             var source = row != null ? row.Find("TextInput")?.GetComponent<Button>() : null;
             var name = row != null ? row.Find("Text (TMP)")?.GetComponent<TMP_Text>() : null;
-            if (source == null || name == null || content.GetComponent<VerticalLayoutGroup>() == null)
+            var category = content.Find("___Lever") as RectTransform;
+            if (source == null || name == null || category == null || content.GetComponent<VerticalLayoutGroup>() == null)
             {
-                throw new InvalidDataException("The stock Interact keybinding row has an unexpected layout.");
+                throw new InvalidDataException("The stock keybinding templates have an unexpected layout.");
             }
 
-            var panel = OptionsLayout.Rect("StellarWorks mod keybindings", content, active: false);
-            Root = panel.gameObject;
+            Root = content.gameObject;
+            var staging = OptionsLayout.Rect("StellarWorks keybinding setup", menu.transform, active: false);
             try
             {
-                OptionsLayout.Column(panel, 10, new RectOffset(0, 0, 20, 20));
-                if (!content.GetComponent<VerticalLayoutGroup>().childControlHeight)
-                {
-                    panel.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
-                }
                 foreach (var group in framework.Input.Actions.GroupBy(action => action.Id.Owner))
                 {
-                    OptionsLayout.Text(panel, name, group.Key, name.fontSize, bold: true);
+                    var header = OptionsLayout.CloneVisual(category, staging);
+                    header.name = "Mod keybindings " + group.Key;
+                    var label = header.GetComponentInChildren<TMP_Text>(true);
+                    label.richText = false;
+                    label.text = group.Key == "stellarworks" ? "StellarWorks" :
+                        framework.Mods.FirstOrDefault(mod => mod.Id == group.Key)?.DisplayName ?? group.Key;
                     foreach (var action in group)
                     {
-                        AddRow(panel, scroll, source, name, action);
+                        AddRow(staging, scroll, source, name, action);
                     }
                 }
                 Refresh();
-                Root.SetActive(true);
+                // The stock list lays out mod headers and rows alongside its own entries.
+                while (staging.childCount > 0)
+                {
+                    var entry = staging.GetChild(0);
+                    _entries.Add(entry.gameObject);
+                    entry.SetParent(content, false);
+                }
             }
             catch
             {
                 Close();
                 throw;
+            }
+            finally
+            {
+                OptionsLayout.Destroy(staging.gameObject);
             }
         }
 
@@ -60,60 +73,47 @@ namespace StellarWorks.Game.Internal.UI
 
         private void AddRow(Transform parent, ScrollRect scroll, Button source, TMP_Text sample, ModInputAction action)
         {
-            var holder = OptionsLayout.Rect(action.Id.ToString(), parent);
-            OptionsLayout.Column(holder, 4);
-            var row = OptionsLayout.Row("Binding", holder);
-            var name = OptionsLayout.Text(row, sample, "", sample.fontSize);
-            var labelSize = OptionsLayout.Size(name, width: 700, height: 68);
-            labelSize.minWidth = 230;
-            labelSize.flexibleWidth = 0;
-            var status = OptionsLayout.Text(holder, sample, "", 24);
+            var row = OptionsLayout.CloneVisual((RectTransform)source.transform.parent, parent);
+            row.name = action.Id.ToString();
+            var name = row.Find(sample.name).GetComponent<TMP_Text>();
+            name.richText = false;
+            name.textWrappingMode = TextWrappingModes.NoWrap;
+            name.overflowMode = TextOverflowModes.Ellipsis;
+
+            var status = OptionsLayout.Text(parent, sample, "", 32);
+            status.name = "Binding error";
+            status.margin = new Vector4(name.margin.x, 0, 0, 0);
             status.color = new Color(1, .65f, .48f);
+            status.rectTransform.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, 48);
             status.gameObject.SetActive(false);
 
-            Button? button = null;
-            button = OptionsLayout.Button(source, row, scroll, "", () =>
+            var button = row.Find(source.name).GetComponent<Button>();
+            button.name = "Rebind";
+            var caption = button.GetComponentInChildren<TMP_Text>(true);
+            caption.richText = false;
+            caption.textWrappingMode = TextWrappingModes.NoWrap;
+            caption.overflowMode = TextOverflowModes.Ellipsis;
+            OptionsLayout.Reveal(button, scroll);
+            button.onClick.AddListener(() =>
             {
-                if (Root == null || !Root.activeInHierarchy)
+                if (!button.isActiveAndEnabled)
                 {
                     return;
                 }
-                _capture.Start(button!, action, Finish);
+                _capture.Start(button, action, Finish);
                 Refresh();
-            }, 390);
-            button.name = "Rebind";
-            var caption = button.GetComponentInChildren<TMP_Text>(true);
-            OptionsLayout.Button(source, row, scroll, "Clear", () => SetBinding(default), 104);
-            OptionsLayout.Button(source, row, scroll, "Reset", () => SetBinding(action.Definition.DefaultBinding), 104);
-            _rows.Add(new BindingRow(action, name, button, caption));
+            });
+            _rows.Add(new BindingRow(action, name, button, caption, status));
 
             void Finish(string? error)
             {
-                if (Root == null || !Root.activeInHierarchy)
+                if (!button.isActiveAndEnabled)
                 {
                     return;
                 }
                 status.text = error ?? "";
                 status.gameObject.SetActive(error != null);
                 Refresh();
-            }
-
-            void SetBinding(KeyChord binding)
-            {
-                _capture.Cancel();
-                if (Root == null || !Root.activeInHierarchy)
-                {
-                    return;
-                }
-                try
-                {
-                    action.Rebind(binding);
-                    Finish(null);
-                }
-                catch (Exception error)
-                {
-                    Finish(error.Message);
-                }
             }
         }
 
@@ -131,17 +131,49 @@ namespace StellarWorks.Game.Internal.UI
                 {
                     row.Label.text = _framework.Localization.Resolve(row.Action.Definition.DisplayName);
                 }
-                row.Caption.text = _capture.Owns(row.Button) ? "Press a key (Esc cancels)" :
-                    row.Action.Binding.IsBound ? row.Action.Binding.ToString() : "Unbound";
+                row.Caption.text = _capture.Owns(row.Button) ? "..." : DisplayBinding(row.Action.Binding);
             }
+        }
+
+        internal void RefreshAfterReset()
+        {
+            foreach (var row in _rows)
+            {
+                row.Status.gameObject.SetActive(false);
+            }
+            Refresh();
+        }
+
+        private static string DisplayBinding(KeyChord binding)
+        {
+            if (binding.Key is not { } keyName)
+            {
+                return "Unbound";
+            }
+            var text = binding.ToString();
+            if (Keyboard.current is { } keyboard && Enum.TryParse<Key>(keyName, ignoreCase: true, out var key))
+            {
+                var control = keyboard[key];
+                var displayName = control.shortDisplayName ?? control.displayName;
+                if (!string.IsNullOrEmpty(displayName))
+                {
+                    return text.Substring(0, text.Length - keyName.Length) + displayName;
+                }
+            }
+            return text;
         }
 
         internal void Close()
         {
             _capture.Cancel();
-            OptionsLayout.Destroy(Root);
+            foreach (var entry in _entries)
+            {
+                OptionsLayout.Destroy(entry);
+            }
+            _entries.Clear();
+            _rows.Clear();
         }
 
-        private sealed record BindingRow(ModInputAction Action, TMP_Text Label, Button Button, TMP_Text Caption);
+        private sealed record BindingRow(ModInputAction Action, TMP_Text Label, Button Button, TMP_Text Caption, TMP_Text Status);
     }
 }

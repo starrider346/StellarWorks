@@ -73,9 +73,11 @@ namespace StellarWorks.Game.Internal.UI
                 var closableMenu = ServiceLocator.GetService<global::UI.Interface.Services.IClosableMenuService>()?.HasClosableMenuOpen() == true;
                 var nativeMenu = optionsOpen || local && (paused || closableMenu);
                 var textFocused = TextFocused();
-                var consoleConsumesInput = Console?.Update(local ? _player : null,
+                var console = Console;
+                var consoleConsumesInput = console?.Update(local ? _player : null,
                     mayOpen: (title || _player != null) && !nativeMenu && !closableMenu && !textFocused && !capturingBinding,
-                    mustClose: optionsOpen || paused || capturingBinding) == true;
+                    mustClose: optionsOpen || paused || capturingBinding,
+                    togglePressed: Sample(console.ToggleBinding).Pressed) == true;
                 _gameplay = local && !nativeMenu;
                 var context = nativeMenu ? InputContext.Interface : title ? InputContext.Title : InputContext.Gameplay;
                 _framework.Input.Poll(context, textFocused, _sample, capturingBinding || consoleConsumesInput);

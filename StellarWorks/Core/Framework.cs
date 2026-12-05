@@ -14,6 +14,7 @@ namespace StellarWorks.Core
     internal sealed class Framework : IDisposable
     {
         private readonly Dictionary<string, ModContext> _mods = new(StringComparer.Ordinal);
+        private readonly Dictionary<ContentId, AssetReference> _loadingWallpapers = new();
         private readonly int _thread = Environment.CurrentManagedThreadId;
         private readonly string _globalPath;
         private StorageSession? _global;
@@ -33,6 +34,7 @@ namespace StellarWorks.Core
             Modules.Start("registries", () =>
             {
                 Paths = new AssetPaths(assetRoot);
+                Paths.Register("stellarworks", typeof(Framework).Assembly);
                 Content = new ContentRegistry(Paths, CheckThread);
                 Components = new ComponentRegistry();
                 Parts = new PartRegistry(Paths, Components, Content);
@@ -61,6 +63,7 @@ namespace StellarWorks.Core
         internal ConsoleService Console { get; }
         internal LocalizationService Localization { get; }
         internal IEnumerable<ModContext> Mods => _mods.Values;
+        internal IEnumerable<AssetReference> LoadingWallpapers => _loadingWallpapers.Values;
         internal string ConfigurationPath { get; }
         internal Action<string> Log { get; }
         internal AssetPaths Paths { get; private set; } = null!;
@@ -99,6 +102,27 @@ namespace StellarWorks.Core
             var mod = new ModContext(this, id);
             _mods.Add(id, mod);
             return mod;
+        }
+
+        internal void RegisterLoadingWallpaper(string owner, string id, string path)
+        {
+            CheckThread();
+            if (Frozen)
+            {
+                throw new InvalidOperationException("Loading wallpaper registration has closed.");
+            }
+
+            var key = new ContentId(owner, id);
+            var asset = new AssetReference(owner, path);
+            var extension = Path.GetExtension(asset.Path).ToLowerInvariant();
+            if (extension is not (".png" or ".jpg" or ".jpeg"))
+            {
+                throw new ArgumentException("Loading wallpapers require a PNG or JPEG asset.", nameof(path));
+            }
+            if (!_loadingWallpapers.TryAdd(key, asset))
+            {
+                throw new InvalidOperationException($"Duplicate loading wallpaper '{key}'.");
+            }
         }
 
         internal void Freeze()

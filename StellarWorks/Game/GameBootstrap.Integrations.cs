@@ -6,6 +6,8 @@ using StellarWorks.Game.Internal;
 using StellarWorks.Game.Internal.Resources;
 using StellarWorks.Game.Internal.UI;
 using StellarWorks.Resources;
+using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace StellarWorks.Game
 {
@@ -31,7 +33,7 @@ namespace StellarWorks.Game
             modules.Start("fishnet", () => Network = new NetworkBridge(this), "core");
             integrations.Start("native-scene", true, plan =>
                 plan.Add(PatchTargets.Method(typeof(MainGameSceneInitializer), "Start", typeof(void)),
-                    typeof(GameBootstrap), prefix: nameof(GuardMainGame)));
+                    typeof(GameBootstrap), prefix: nameof(GuardMainGame), finalizer: nameof(MainGameStartFailed)));
             integrations.Start("native-world", true, plan =>
             {
                 PatchTargets.Getter(typeof(PlayersClientTracker), nameof(PlayersClientTracker.LocalPlayer), typeof(TrackedPlayerLocalClient));
@@ -82,12 +84,18 @@ namespace StellarWorks.Game
             integrations.Start("native-socket-labels", false, NativeSocketLabel.Describe, "native-parts");
             integrations.Start("native-research-ui", false, ItemAndResearchPatches.DescribeResearchUi, "native-research-settings");
             integrations.Start("native-build-menu-layout", false, BuildMenuPatches.Describe, "native-ready");
+            if (!Application.isBatchMode && SystemInfo.graphicsDeviceType != GraphicsDeviceType.Null)
+            {
+                integrations.Start("native-loading-screen", false, NativeLoadingScreen.Describe, "native-ready");
+                modules.Start("unity-loading-screen", () => LoadingScreen = new NativeLoadingScreen(this, _framework),
+                    "native-loading-screen");
+            }
 
             modules.Start("unity-locale", () => new NativeLocale(_framework), "localization");
             modules.Start("unity-keyboard", () => _keyboard = new NativeKeyboard(_framework), "input");
             integrations.Start("native-console-input", false, NativeConsole.DescribeInput, "unity-keyboard");
             modules.Start("unity-console", () =>
-                _keyboard!.Console = Console = new NativeConsole(_log, _framework.Console), "native-console-input");
+                _keyboard!.Console = Console = new NativeConsole(_log, _framework.Console, _framework.Input), "native-console-input");
             integrations.Start("native-console-god", false, GodModePatches.Describe, "unity-console", "native-ready");
             modules.Start("console-commands", () =>
             {

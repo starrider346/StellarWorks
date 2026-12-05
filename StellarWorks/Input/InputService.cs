@@ -98,6 +98,41 @@ namespace StellarWorks.Input
             action.ChangedStream.Publish(new BindingChangedEvent(action, previous, binding));
         }
 
+        internal void ResetBindings()
+        {
+            Gameplay.CheckThread();
+            var changes = new List<BindingChangedEvent>();
+            foreach (var group in _actions.Values.GroupBy(action => action.Id.Owner))
+            {
+                try
+                {
+                    FileFor(group.Key).Remove(group.Select(action => action.Id.Name));
+                }
+                catch (Exception error)
+                {
+                    Gameplay.Log($"Could not reset keybindings for '{group.Key}'. {error}");
+                    continue;
+                }
+
+                foreach (var action in group)
+                {
+                    var previous = action.Binding;
+                    var binding = action.Definition.DefaultBinding;
+                    if (previous != binding)
+                    {
+                        action.CurrentBinding = binding;
+                        changes.Add(new BindingChangedEvent(action, previous, binding));
+                    }
+                }
+            }
+
+            foreach (var change in changes)
+            {
+                Release(change.Action);
+                change.Action.ChangedStream.Publish(change);
+            }
+        }
+
         internal void Poll(InputContext context, bool textFocus, Func<KeyChord, KeySample> sample, bool capturingBinding = false)
         {
             Gameplay.CheckThread();

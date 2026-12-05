@@ -35,6 +35,9 @@ namespace StellarWorks.Game
             }
         }
 
+        public override void OnSceneWasLoaded(int buildIndex, string sceneName) =>
+            _game?.LoadingScreen?.SceneLoaded(buildIndex, sceneName);
+
         public override void OnSceneWasInitialized(int buildIndex, string sceneName)
         {
             if (buildIndex == 0 && SceneManager.GetActiveScene().buildIndex == 0)

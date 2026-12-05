@@ -12,8 +12,11 @@ namespace StellarWorks.API
 {
     public sealed class ModContext
     {
+        private readonly Framework _framework;
+
         internal ModContext(Framework framework, string id)
         {
+            _framework = framework;
             Id = id;
             Assets = new ModAssets(framework.Models, id);
             Parts = new PartRegistration(framework.Parts, id);
@@ -54,5 +57,17 @@ namespace StellarWorks.API
         public ModLocalization Localization { get; }
         public ModWorld World { get; }
         public ModLogger Logger { get; }
+
+        /// <summary>Registers a client-local PNG or JPEG for the world loading screen during mod initialization.</summary>
+        /// <param name="id">A unique wallpaper ID within this mod.</param>
+        /// <param name="path">The image path relative to this mod's asset root.</param>
+        /// <remarks>
+        /// Place loose assets under <c>Mods/StellarWorks/&lt;mod-id&gt;/</c> or use the embedded
+        /// resource name <c>StellarWorks.Assets/&lt;path&gt;</c> with an asset assembly.
+        /// At load time StellarWorks picks a usable mod wallpaper first, then falls back to the bundled StellarDrive screenshot.
+        /// When multiple wallpapers are usable, it cycles through them every five seconds with a half-second fade.
+        /// </remarks>
+        /// <example><code>mod.RegisterLoadingWallpaper("nebula", "wallpapers/nebula.jpg");</code></example>
+        public void RegisterLoadingWallpaper(string id, string path) => _framework.RegisterLoadingWallpaper(Id, id, path);
     }
 }

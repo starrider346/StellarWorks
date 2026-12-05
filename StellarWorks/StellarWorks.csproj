@@ -15,6 +15,8 @@
     <PackageReference Include="SQLitePCLRaw.config.e_sqlite3" Version="3.0.5" />
     <PackageReference Include="SourceGear.sqlite3" Version="[3.53.4]" GeneratePathProperty="true" />
     <PackageReference Include="System.Numerics.Vectors" Version="4.5.0" ExcludeAssets="compile" />
+    <EmbeddedResource Include="Assets/Wallpapers/stellar-drive-rings.png"
+                      LogicalName="StellarWorks.Assets/wallpapers/stellar-drive-rings.png" />
     <None Include="../README.md" Pack="true" PackagePath="" />
     <None Include="../LICENSE" Pack="true" PackagePath="" />
   </ItemGroup>

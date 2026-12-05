@@ -131,6 +131,20 @@ namespace StellarWorks.Configuration
             _values = next;
         }
 
+        internal void Remove(IEnumerable<string> keys)
+        {
+            var next = (JObject)_values.DeepClone();
+            foreach (var key in keys)
+            {
+                next.Remove(key);
+            }
+            if (next.Count != _values.Count)
+            {
+                Save(next);
+                _values = next;
+            }
+        }
+
         private void Save(JObject values)
         {
             Validate(values);
