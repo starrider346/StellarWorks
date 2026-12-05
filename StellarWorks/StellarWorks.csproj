@@ -1,0 +1,83 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <Description>The StellarWorks API and runtime for StellarDrive gameplay, content, multiplayer, assets and persistence.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+    <NoWarn>$(NoWarn);1591</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+    <PackageReference Include="SharpGLTF.Core" Version="1.0.7" />
+    <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="8.0.25" />
+    <PackageReference Include="SQLitePCLRaw.config.e_sqlite3" Version="3.0.5" />
+    <PackageReference Include="SourceGear.sqlite3" Version="[3.53.4]" GeneratePathProperty="true" />
+    <PackageReference Include="System.Numerics.Vectors" Version="4.5.0" ExcludeAssets="compile" />
+    <None Include="../README.md" Pack="true" PackagePath="" />
+    <None Include="../LICENSE" Pack="true" PackagePath="" />
+  </ItemGroup>
+  <Target Name="BundleGameRuntime" BeforeTargets="AssignTargetPaths" DependsOnTargets="ResolveReferences">
+    <ItemGroup>
+      <_BundledAssembly Include="@(ReferenceCopyLocalPaths)"
+                        Condition="'%(ReferenceCopyLocalPaths.NuGetPackageId)' != '' and '%(ReferenceCopyLocalPaths.Extension)' == '.dll' and '%(ReferenceCopyLocalPaths.Filename)' != 'Newtonsoft.Json' and '%(ReferenceCopyLocalPaths.Filename)' != 'System.Runtime.CompilerServices.Unsafe'" />
+      <EmbeddedResource Include="@(_BundledAssembly)">
+        <LogicalName>StellarWorks.Runtime.%(_BundledAssembly.Filename).dll</LogicalName>
+      </EmbeddedResource>
+      <EmbeddedResource Include="$(PkgSourceGear_sqlite3)/runtimes/win-x64/native/e_sqlite3.dll"
+                        LogicalName="StellarWorks.Native.e_sqlite3.dll" />
+      <EmbeddedResource Include="../LICENSE" LogicalName="StellarWorks.Notices.License" />
+      <EmbeddedResource Include="../THIRD-PARTY-NOTICES.md" LogicalName="StellarWorks.Notices.ThirdParty" />
+      <EmbeddedResource Include="../licenses/Apache-2.0.txt" LogicalName="StellarWorks.Notices.Apache" />
+      <EmbeddedResource Include="$(PkgSourceGear_sqlite3)/LICENSE.txt" LogicalName="StellarWorks.Notices.SQLite" />
+      <EmbeddedResource Include="%(_BundledAssembly.RootDir)%(_BundledAssembly.Directory)../../THIRD-PARTY-NOTICES.TXT"
+                        Condition="Exists('%(_BundledAssembly.RootDir)%(_BundledAssembly.Directory)../../THIRD-PARTY-NOTICES.TXT')">
+        <LogicalName>StellarWorks.Notices.%(_BundledAssembly.Filename)</LogicalName>
+      </EmbeddedResource>
+    </ItemGroup>
+  </Target>
+  <ItemGroup>
+    <Reference Include="Assembly-CSharp" HintPath="$(ManagedPath)/Assembly-CSharp.dll" Private="false" />
+    <Reference Include="Core" HintPath="$(ManagedPath)/Core.dll" Private="false" />
+    <Reference Include="Ships" HintPath="$(ManagedPath)/Ships.dll" Private="false" />
+    <Reference Include="Ships.Interface" HintPath="$(ManagedPath)/Ships.Interface.dll" Private="false" />
+    <Reference Include="Items.Model" HintPath="$(ManagedPath)/Items.Model.dll" Private="false" />
+    <Reference Include="Items" HintPath="$(ManagedPath)/Items.dll" Private="false" />
+    <Reference Include="Items.Interface" HintPath="$(ManagedPath)/Items.Interface.dll" Private="false" />
+    <Reference Include="Players" HintPath="$(ManagedPath)/Players.dll" Private="false" />
+    <Reference Include="Players.Interface" HintPath="$(ManagedPath)/Players.Interface.dll" Private="false" />
+    <Reference Include="WorldTracking.Interface" HintPath="$(ManagedPath)/WorldTracking.Interface.dll" Private="false" />
+    <Reference Include="Managers.Interface" HintPath="$(ManagedPath)/Managers.Interface.dll" Private="false" />
+    <Reference Include="Saving" HintPath="$(ManagedPath)/Saving.dll" Private="false" />
+    <Reference Include="Saving.Interface" HintPath="$(ManagedPath)/Saving.Interface.dll" Private="false" />
+    <Reference Include="Saving.Serialization" HintPath="$(ManagedPath)/Saving.Serialization.dll" Private="false" />
+    <Reference Include="UI" HintPath="$(ManagedPath)/UI.dll" Private="false" />
+    <Reference Include="UI.Interface" HintPath="$(ManagedPath)/UI.Interface.dll" Private="false" />
+    <Reference Include="Tools" HintPath="$(ManagedPath)/Tools.dll" Private="false" />
+    <Reference Include="Tools.Interface" HintPath="$(ManagedPath)/Tools.Interface.dll" Private="false" />
+    <Reference Include="Research" HintPath="$(ManagedPath)/Research.dll" Private="false" />
+    <Reference Include="Research.Interface" HintPath="$(ManagedPath)/Research.Interface.dll" Private="false" />
+    <Reference Include="FishNet.Runtime" HintPath="$(ManagedPath)/FishNet.Runtime.dll" Private="false" />
+    <Reference Include="UnityEngine.CoreModule" HintPath="$(ManagedPath)/UnityEngine.CoreModule.dll" Private="false" />
+    <Reference Include="UnityEngine.PhysicsModule" HintPath="$(ManagedPath)/UnityEngine.PhysicsModule.dll" Private="false" />
+    <Reference Include="UnityEngine.ImageConversionModule" HintPath="$(ManagedPath)/UnityEngine.ImageConversionModule.dll" Private="false" />
+    <Reference Include="UnityEngine.IMGUIModule" HintPath="$(ManagedPath)/UnityEngine.IMGUIModule.dll" Private="false" />
+    <Reference Include="UnityEngine.UIModule" HintPath="$(ManagedPath)/UnityEngine.UIModule.dll" Private="false" />
+    <Reference Include="UnityEngine.TextRenderingModule" HintPath="$(ManagedPath)/UnityEngine.TextRenderingModule.dll" Private="false" />
+    <Reference Include="Unity.InputSystem" HintPath="$(ManagedPath)/Unity.InputSystem.dll" Private="false" />
+    <Reference Include="UnityEngine.UI" HintPath="$(ManagedPath)/UnityEngine.UI.dll" Private="false" />
+    <Reference Include="Unity.TextMeshPro" HintPath="$(ManagedPath)/Unity.TextMeshPro.dll" Private="false" />
+    <Reference Include="Unity.Localization" HintPath="$(ManagedPath)/Unity.Localization.dll" Private="false" />
+    <Reference Include="MelonLoader" HintPath="$(LoaderPath)/MelonLoader.dll" Private="false" />
+    <Reference Include="0Harmony" HintPath="$(LoaderPath)/0Harmony.dll" Private="false" />
+  </ItemGroup>
+  <Target Name="VerifyGameReferences" BeforeTargets="ResolveAssemblyReferences">
+    <Error Condition="!Exists('$(ManagedPath)/Ships.dll') or !Exists('$(LoaderPath)/MelonLoader.dll') or !Exists('$(LoaderPath)/0Harmony.dll')"
+           Text="Set GamePath (or ManagedPath and LoaderPath) to a StellarDrive Mono installation with MelonLoader." />
+  </Target>
+  <Target Name="DeployToGameMods" AfterTargets="AfterBuild"
+          Condition="'$(DeployToGameMods)' != 'false' and '$(DesignTimeBuild)' != 'true' and '$(GamePath)' != '' and Exists('$(GamePath)')">
+    <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(GamePath)/Mods" />
+    <Message Importance="high" Text="Deployed $(TargetFileName) to $(GamePath)/Mods" />
+  </Target>
+</Project>
