@@ -4,12 +4,18 @@ using StellarWorks.Networking;
 
 namespace StellarWorks.Assets
 {
+    /// <summary>Describes a node in an imported glTF scene.</summary>
+    /// <param name="Name">The authored node name or a generated name for an unnamed node.</param>
+    /// <param name="LocalTransform">The transform relative to the parent in game coordinates.</param>
+    /// <param name="PartTransform">The accumulated transform relative to the model origin in game coordinates.</param>
+    /// <param name="Children">The node's immediate descendants.</param>
     public sealed record ModelNode(string Name, Matrix4x4 LocalTransform, Matrix4x4 PartTransform,
         IReadOnlyList<ModelNode> Children)
     {
         internal Node Source { get; init; } = null!;
     }
 
+    /// <summary>Represents the imported default scene of a static glTF asset.</summary>
     public sealed class ModelAsset
     {
         private readonly Dictionary<string, List<ModelNode>> _nodes = new(StringComparer.Ordinal);
@@ -37,8 +43,11 @@ namespace StellarWorks.Assets
             Diagnostics = notes.AsReadOnly();
         }
 
+        /// <summary>Gets the reference used to load this model.</summary>
         public AssetReference Reference { get; }
+        /// <summary>Gets the root nodes of the default scene.</summary>
         public IReadOnlyList<ModelNode> Roots { get; }
+        /// <summary>Gets import notes about authored features that were skipped or simplified.</summary>
         public IReadOnlyList<string> Diagnostics { get; }
         internal string Digest { get; }
 
@@ -47,6 +56,10 @@ namespace StellarWorks.Assets
         internal static Task<ModelAsset> ImportAsync(AssetReference asset, AssetPaths paths) =>
             Task.Run(() => Import(asset, paths));
 
+        /// <summary>Looks up a node by its unique authored name.</summary>
+        /// <param name="name">The case-sensitive name authored in the glTF file.</param>
+        /// <returns>The matching model node.</returns>
+        /// <exception cref="InvalidDataException">The model contains zero or multiple nodes with this name.</exception>
         public ModelNode GetNode(string name)
         {
             if (!_nodes.TryGetValue(name, out var matches))

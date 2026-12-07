@@ -2,8 +2,27 @@ using StellarWorks.API;
 
 namespace StellarWorks.Persistence
 {
-    public enum EntityKind { Ship = 1, Part = 2, Player = 3, Custom = 4 }
+    /// <summary>Distinguishes the kinds of entities recorded in a world save.</summary>
+    public enum EntityKind
+    {
+        /// <summary>A persistent ship.</summary>
+        Ship = 1,
 
+        /// <summary>A persistent part on a ship.</summary>
+        Part = 2,
+
+        /// <summary>A persistent player.</summary>
+        Player = 3,
+
+        /// <summary>A mod-defined entity owned by its registering mod.</summary>
+        Custom = 4
+    }
+
+    /// <summary>Describes a persistent entity and its optional links to other saved data.</summary>
+    /// <param name="Id">The stable entity ID within the saved world.</param>
+    /// <param name="Kind">The type of entity.</param>
+    /// <param name="ParentId">The ID of the parent entity, if present.</param>
+    /// <param name="Content">The associated content ID, such as a part definition or custom entity kind.</param>
     public sealed record PersistentEntity(Guid Id, EntityKind Kind, Guid? ParentId, ContentId? Content);
 
     internal sealed record EntityRow(PersistentEntity Entity, string? NativeKey);

@@ -4,35 +4,62 @@ using StellarWorks.Parts;
 
 namespace StellarWorks.Resources
 {
+    /// <summary>Contains the registered IDs of the built-in resource components.</summary>
     public static class ResourceComponentIds
     {
+        /// <summary>The component ID for <see cref="StellarWorks.Resources.PowerProducer"/>.</summary>
         public static readonly ContentId PowerProducer = new("stellarworks", "power_producer");
+        /// <summary>The component ID for <see cref="StellarWorks.Resources.PowerConsumer"/>.</summary>
         public static readonly ContentId PowerConsumer = new("stellarworks", "power_consumer");
+        /// <summary>The component ID for <see cref="StellarWorks.Resources.PowerStorage"/>.</summary>
         public static readonly ContentId PowerStorage = new("stellarworks", "power_storage");
+        /// <summary>The component ID for <see cref="StellarWorks.Resources.FluidStorage"/>.</summary>
         public static readonly ContentId FluidStorage = new("stellarworks", "fluid_storage");
+        /// <summary>The component ID for <see cref="StellarWorks.Resources.FluidProducer"/>.</summary>
         public static readonly ContentId FluidProducer = new("stellarworks", "fluid_producer");
+        /// <summary>The component ID for <see cref="StellarWorks.Resources.FluidConsumer"/>.</summary>
         public static readonly ContentId FluidConsumer = new("stellarworks", "fluid_consumer");
+        /// <summary>The component ID for <see cref="StellarWorks.Resources.FluidPump"/>.</summary>
         public static readonly ContentId FluidPump = new("stellarworks", "fluid_pump");
+        /// <summary>The component ID for <see cref="StellarWorks.Resources.SignalInput"/>.</summary>
         public static readonly ContentId SignalInput = new("stellarworks", "signal_input");
+        /// <summary>The component ID for <see cref="StellarWorks.Resources.SignalOutput"/>.</summary>
         public static readonly ContentId SignalOutput = new("stellarworks", "signal_output");
+        /// <summary>The component ID for <see cref="StellarWorks.Resources.SignalGate"/>.</summary>
         public static readonly ContentId SignalGate = new("stellarworks", "signal_gate");
+        /// <summary>The component ID for <see cref="StellarWorks.Resources.ThrustOutput"/>.</summary>
         public static readonly ContentId ThrustOutput = new("stellarworks", "thrust_output");
     }
 
+    /// <summary>Provides a component with access to a resource socket on its part.</summary>
     public abstract class ResourcePortComponent : PartComponent
     {
+        /// <summary>Associates a component with a socket.</summary>
+        /// <param name="socketId">The socket ID declared by the part definition.</param>
         protected ResourcePortComponent(string socketId) => SocketId = socketId;
 
+        /// <summary>Gets the ID of the component's socket.</summary>
         public string SocketId { get; }
+        /// <summary>Gets the live port for the socket, if available.</summary>
         public IResourcePort? Port => AttachedPart?.Resources.GetPort(SocketId);
     }
 
+    /// <summary>Provides common controls for a switchable resource component.</summary>
+    /// <remarks>
+    /// After attachment, change controls on the game thread for an authoritative part.
+    /// Controls are unavailable during saving, teardown or gameplay policy evaluation.
+    /// </remarks>
     public abstract class ResourceComponent : ResourcePortComponent
     {
         private bool _enabled;
 
+        /// <summary>Initializes a resource participant with its socket and initial enabled state.</summary>
+        /// <param name="socketId">The socket ID declared by its part.</param>
+        /// <param name="enabled">Whether the component is initially enabled.</param>
         protected ResourceComponent(string socketId, bool enabled) : base(socketId) => _enabled = enabled;
 
+        /// <summary>Gets or sets whether the component can participate in resource simulation.</summary>
+        /// <remarks>A <see cref="SignalGate"/> may also govern whether the component participates in a given step.</remarks>
         [Persist("enabled"), Replicate("enabled")]
         public bool Enabled
         {
@@ -42,6 +69,11 @@ namespace StellarWorks.Resources
 
         internal bool IsEnabledForSimulation => Enabled && (AttachedPart?.GetComponent<SignalGate>()?.Allows(ComponentType) ?? true);
 
+        /// <summary>Updates a control value and marks it for replication when it changes.</summary>
+        /// <typeparam name="T">The control's value type.</typeparam>
+        /// <param name="field">A reference to the field storing the current value.</param>
+        /// <param name="value">The new value to store.</param>
+        /// <exception cref="InvalidOperationException">The attached part cannot change resource controls in the current thread, role or world state.</exception>
         protected void SetControl<T>(ref T field, T value) where T : IEquatable<T>
         {
             AttachedPart?.AssertResourceControl();

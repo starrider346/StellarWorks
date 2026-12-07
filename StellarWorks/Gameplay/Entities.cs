@@ -6,64 +6,135 @@ using StellarWorks.Resources;
 
 namespace StellarWorks.Gameplay
 {
-    public enum SessionRole { Authority, Client }
-    public enum WorldState { Opening, Loaded, Unloading, Unloaded }
+    /// <summary>Identifies the local peer's role in a world session.</summary>
+    public enum SessionRole
+    {
+        /// <summary>Hosts the authoritative simulation and owns the world save.</summary>
+        Authority,
 
+        /// <summary>Observes a world hosted by another peer.</summary>
+        Client
+    }
+    /// <summary>Describes the current stage of a world session.</summary>
+    public enum WorldState
+    {
+        /// <summary>The session is restoring or receiving its initial state.</summary>
+        Opening,
+
+        /// <summary>The session has finished loading and is active.</summary>
+        Loaded,
+
+        /// <summary>The session is shutting down.</summary>
+        Unloading,
+
+        /// <summary>The session has closed and its live entities are invalid.</summary>
+        Unloaded
+    }
+
+    /// <summary>Identifies a tracked entity within one world session.</summary>
+    /// <param name="SessionId">The ID of the session that issued the handle.</param>
+    /// <param name="Serial">The sequence number assigned to the entity in that session.</param>
     public readonly record struct EntityHandle(Guid SessionId, long Serial);
 
+    /// <summary>Provides access to a live world session and its tracked entities.</summary>
+    /// <remarks>Read live world state on the game thread. Use <see cref="SessionId"/> when caching session-scoped entity handles.</remarks>
     public interface IWorld
     {
+        /// <summary>Gets the persistent identity of the world.</summary>
         Guid Id { get; }
+        /// <summary>Gets the transient identity of this opening of the world.</summary>
         Guid SessionId { get; }
+        /// <summary>Gets this peer's role in the session.</summary>
         SessionRole Role { get; }
+        /// <summary>Gets the session's current lifecycle state.</summary>
         WorldState State { get; }
+        /// <summary>Gets a read-only snapshot of the ships currently tracked by this peer.</summary>
         IReadOnlyList<IShip> Ships { get; }
+        /// <summary>Gets a read-only snapshot of the players currently tracked by this peer.</summary>
         IReadOnlyList<IPlayer> Players { get; }
+        /// <summary>Gets the resource network views for this world.</summary>
         WorldResources Resources { get; }
+        /// <summary>Queries whether the technology is currently researched.</summary>
+        /// <param name="technology">The native or registered technology ID.</param>
+        /// <returns>The research state, or <see langword="null"/> when it is unavailable.</returns>
         bool? IsResearched(ContentId technology);
+        /// <summary>Resolves a handle to a tracked ship in this session.</summary>
+        /// <param name="handle">The ship's session-scoped handle.</param>
+        /// <returns>The tracked ship, or <see langword="null"/> if no ship matches.</returns>
         IShip? FindShip(EntityHandle handle);
+        /// <summary>Resolves a handle to a tracked part in this session.</summary>
+        /// <param name="handle">The part's session-scoped handle.</param>
+        /// <returns>The tracked part, or <see langword="null"/> if no part matches.</returns>
         IPart? FindPart(EntityHandle handle);
+        /// <summary>Resolves a handle to a tracked player in this session.</summary>
+        /// <param name="handle">The player's session-scoped handle.</param>
+        /// <returns>The tracked player, or <see langword="null"/> if no player matches.</returns>
         IPlayer? FindPlayer(EntityHandle handle);
     }
 
+    /// <summary>Represents an entity tracked within a world session.</summary>
+    /// <remarks>Read live entity data on the game thread while <see cref="IsValid"/> is <see langword="true"/>.</remarks>
     public interface IGameEntity
     {
+        /// <summary>Gets the entity's session-scoped handle.</summary>
         EntityHandle Handle { get; }
+        /// <summary>Gets the saved entity ID when one has been assigned.</summary>
         Guid? PersistentId { get; }
+        /// <summary>Gets the role of the world session that exposes this entity.</summary>
         SessionRole Role { get; }
+        /// <summary>Gets whether the entity is still tracked by the session.</summary>
         bool IsValid { get; }
     }
 
+    /// <summary>Represents a ship tracked by the world session.</summary>
     public interface IShip : IGameEntity
     {
+        /// <summary>Gets the ship's current position in world coordinates.</summary>
         Vector3 Position { get; }
+        /// <summary>Gets the ship's current mass in game units.</summary>
         float Mass { get; }
+        /// <summary>Gets the native number of parts on the ship.</summary>
         int PartCount { get; }
+        /// <summary>Gets a read-only snapshot of the parts currently tracked on the ship.</summary>
         IReadOnlyList<IPart> Parts { get; }
     }
 
+    /// <summary>Represents a tracked part placed on a ship.</summary>
     public interface IPart : IGameEntity
     {
+        /// <summary>Gets the ship that owns this part.</summary>
         IShip Ship { get; }
+        /// <summary>Gets the native or registered definition ID of the part.</summary>
         ContentId DefinitionId { get; }
+        /// <summary>Gets whether this part uses a StellarWorks part definition.</summary>
         bool IsCustom { get; }
+        /// <summary>Gets the part position relative to the ship.</summary>
         Vector3 LocalPosition { get; }
+        /// <summary>Gets the resource ports and connections available to the part.</summary>
         PartResources Resources { get; }
+        /// <summary>Gets the active custom part context, if present on this peer.</summary>
         PartContext? Custom { get; }
     }
 
+    /// <summary>Represents a player tracked by the world session.</summary>
     public interface IPlayer : IGameEntity
     {
+        /// <summary>Gets the player's inventory, if exposed on this peer.</summary>
         IInventory? Inventory { get; }
+        /// <summary>Gets the player's current display name.</summary>
         string Name { get; }
+        /// <summary>Gets the player's current position in world coordinates.</summary>
         Vector3 Position { get; }
     }
 
+    /// <summary>Provides access to the current StellarWorks world and native part bindings.</summary>
     public sealed class ModWorld
     {
         private readonly Core.Framework _framework;
         internal ModWorld(Core.Framework framework) => _framework = framework;
 
+        /// <summary>Gets the current world, or <see langword="null"/> when no session is open.</summary>
+        /// <exception cref="InvalidOperationException">The call is on a thread other than the game thread.</exception>
         public IWorld? Current
         {
             get
@@ -73,6 +144,12 @@ namespace StellarWorks.Gameplay
             }
         }
 
+        /// <summary>Resolves the current part context for a native address and component role.</summary>
+        /// <param name="shipId">The native ship ID.</param>
+        /// <param name="partId">The native part ID on that ship.</param>
+        /// <param name="role">The type of part instance to look up.</param>
+        /// <returns>The matching context, or <see langword="null"/> if no match is available.</returns>
+        /// <exception cref="InvalidOperationException">The call is on a thread other than the game thread.</exception>
         public PartContext? FindNativePart(uint shipId, ushort partId, ComponentRole role)
         {
             _framework.CheckThread();

@@ -7,6 +7,7 @@ using StellarWorks.Core;
 
 namespace StellarWorks.Parts
 {
+    /// <summary>Registers component types that part definitions can attach by ID.</summary>
     public sealed class ComponentRegistration
     {
         private readonly ComponentRegistry _registry;
@@ -18,6 +19,15 @@ namespace StellarWorks.Parts
             _owner = owner;
         }
 
+        /// <summary>Registers a component factory under this mod's namespace during initialization.</summary>
+        /// <typeparam name="T">The concrete component type. Each CLR type can be registered once.</typeparam>
+        /// <param name="name">The component's local ID.</param>
+        /// <param name="factory">Creates a fresh instance of <typeparamref name="T"/> from the configuration attached to a part definition.</param>
+        /// <param name="options">Lifecycle, dependency and state settings. Omit for an authority component with no tick callbacks.</param>
+        /// <returns>The registered component ID.</returns>
+        /// <exception cref="ArgumentNullException"><paramref name="factory"/> is <see langword="null"/>.</exception>
+        /// <exception cref="ArgumentException">The identifier, options or state properties are invalid.</exception>
+        /// <exception cref="InvalidOperationException">Registration is closed or the ID or CLR type is already registered.</exception>
         public ContentId Register<T>(string name, Func<ComponentConfiguration, T> factory, ComponentOptions? options = null)
             where T : PartComponent =>
             _registry.Register(new ContentId(_owner, name), factory, options ?? new ComponentOptions());

@@ -8,6 +8,7 @@ using System.Collections.ObjectModel;
 
 namespace StellarWorks.Parts
 {
+    /// <summary>Builds a part definition before validation and registration with <see cref="Register"/>.</summary>
     public sealed class PartBuilder
     {
         private readonly PartRegistry _registry;
@@ -38,16 +39,26 @@ namespace StellarWorks.Parts
 
         internal PartBuilder(PartRegistry registry, ContentId id) => (_registry, Id, Name) = (registry, id, id.Name);
 
+        /// <summary>Sets the fallback display name.</summary>
+        /// <param name="name">A nonempty name of at most 120 characters.</param>
+        /// <returns>This builder.</returns>
         public PartBuilder WithName(string name)
         {
             Name = name;
             return this;
         }
+        /// <summary>Sets the fallback description shown for the part.</summary>
+        /// <param name="description">The description text.</param>
+        /// <returns>This builder.</returns>
         public PartBuilder WithDescription(string description)
         {
             Description = description;
             return this;
         }
+        /// <summary>Sets localization keys for the name and description.</summary>
+        /// <param name="nameKey">A mod-local key, native table entry, or <see langword="null"/> to use the fallback name.</param>
+        /// <param name="descriptionKey">A mod-local key, native table entry, or <see langword="null"/> to use the fallback description.</param>
+        /// <returns>This builder.</returns>
         public PartBuilder WithLocalization(string? nameKey, string? descriptionKey)
         {
             NameKey = nameKey;
@@ -55,6 +66,9 @@ namespace StellarWorks.Parts
             return this;
         }
 
+        /// <summary>Assigns the glTF model used to render this part.</summary>
+        /// <param name="path">The relative or qualified path to a <c>.glb</c> or self-contained <c>.gltf</c> asset.</param>
+        /// <returns>This builder.</returns>
         public PartBuilder WithModel(string path)
         {
             Model = AssetReference.Parse(Id.Owner, path);
@@ -65,32 +79,51 @@ namespace StellarWorks.Parts
             NativeModelPartId = partId;
             return this;
         }
+        /// <summary>Assigns an image for the build menu icon.</summary>
+        /// <param name="path">The relative or qualified asset path to a PNG or JPEG image.</param>
+        /// <returns>This builder.</returns>
         public PartBuilder WithIcon(string path)
         {
             Icon = AssetReference.Parse(Id.Owner, path);
             return this;
         }
+        /// <summary>Sets the physical dimensions of the part.</summary>
+        /// <param name="size">The positive finite dimensions on each axis.</param>
+        /// <returns>This builder.</returns>
         public PartBuilder WithSize(Vector3 size)
         {
             Size = size;
             return this;
         }
+        /// <summary>Sets the part mass.</summary>
+        /// <param name="mass">A positive finite mass in game units.</param>
+        /// <returns>This builder.</returns>
         public PartBuilder WithMass(float mass)
         {
             Mass = mass;
             return this;
         }
+        /// <summary>Overrides the part's damage resistance.</summary>
+        /// <param name="resistance">A positive finite resistance.</param>
+        /// <returns>This builder.</returns>
         public PartBuilder WithResistance(float resistance)
         {
             Resistance = resistance;
             return this;
         }
+        /// <summary>Selects the category used in the build menu.</summary>
+        /// <param name="id">The category's qualified or mod-local ID. Use <c>structure</c> for the default StellarWorks category.</param>
+        /// <returns>This builder.</returns>
         public PartBuilder WithCategory(string id)
         {
             Category = id == "structure" ? PartRegistry.StructureCategory : ContentId.Qualify(Id.Owner, id);
             return this;
         }
 
+        /// <summary>Sets the part's placement behavior and optional mounting socket.</summary>
+        /// <param name="surface">The supported placement mode.</param>
+        /// <param name="mount">The ID of a declared structural socket used to align the part, if supplied.</param>
+        /// <returns>This builder.</returns>
         public PartBuilder WithPlacement(PlacementSurface surface, string? mount = null)
         {
             Surface = surface;
@@ -98,65 +131,108 @@ namespace StellarWorks.Parts
             return this;
         }
 
+        /// <summary>Adds a collider box to the part definition.</summary>
+        /// <param name="collider">The box in part or model-node coordinates. File-backed parts require 1–64 collider boxes.</param>
+        /// <returns>This builder.</returns>
         public PartBuilder WithCollider(BoxColliderDefinition collider)
         {
             Colliders.Add(collider);
             return this;
         }
+        /// <summary>Adds a structural or cable socket.</summary>
+        /// <param name="socket">A socket with a unique local ID. Cable sockets require contiguous slot indices starting at zero.</param>
+        /// <returns>This builder.</returns>
         public PartBuilder WithSocket(SocketDefinition socket)
         {
             Sockets.Add(socket);
             return this;
         }
+        /// <summary>Adds a point to which a compatible jigsaw node can attach.</summary>
+        /// <param name="point">The point definition in the part model's coordinates.</param>
+        /// <returns>This builder.</returns>
         public PartBuilder WithJigsawPoint(JigsawEndpointDefinition point)
         {
             JigsawPoints.Add(point);
             return this;
         }
+        /// <summary>Adds a node that can attach this part to a compatible jigsaw point.</summary>
+        /// <param name="node">The node definition in the part model's coordinates. Jigsaw parts require at least one node.</param>
+        /// <returns>This builder.</returns>
         public PartBuilder WithJigsawNode(JigsawEndpointDefinition node)
         {
             JigsawNodes.Add(node);
             return this;
         }
+        /// <summary>Adds an internal connection between two declared sockets.</summary>
+        /// <param name="first">The first fluid or power socket ID.</param>
+        /// <param name="second">A distinct socket ID of the same kind.</param>
+        /// <returns>This builder.</returns>
+        /// <remarks>Each socket can belong to one relay.</remarks>
         public PartBuilder WithSocketRelay(string first, string second)
         {
             SocketRelays.Add(new SocketRelay(first, second));
             return this;
         }
+        /// <summary>Enables native chest inventory on the part.</summary>
+        /// <returns>This builder.</returns>
         public PartBuilder WithNativeStorage()
         {
             HasNativeStorage = true;
             return this;
         }
+        /// <summary>Adds an item cost for building the part.</summary>
+        /// <param name="item">The native or registered solid item ID. Add each item once.</param>
+        /// <param name="quantity">The required quantity, from 1 to 255.</param>
+        /// <returns>This builder.</returns>
         public PartBuilder WithCost(ContentId item, int quantity)
         {
             Costs.Add(new ItemCost(item, quantity));
             return this;
         }
+        /// <summary>Adds a technology that must be unlocked to build the part.</summary>
+        /// <param name="research">A native or registered research ID.</param>
+        /// <returns>This builder.</returns>
         public PartBuilder RequiresResearch(ContentId research)
         {
             Research.Add(research);
             return this;
         }
 
+        /// <summary>Attaches custom metadata to the part definition.</summary>
+        /// <param name="metadata">The configuration object made available on the registered definition.</param>
+        /// <returns>This builder.</returns>
         public PartBuilder WithMetadata(ComponentConfiguration metadata)
         {
             Metadata = metadata;
             return this;
         }
 
+        /// <summary>Attaches a registered component by ID.</summary>
+        /// <param name="type">The registered component ID.</param>
+        /// <param name="configuration">The values passed to its factory. Omit to use an empty configuration.</param>
+        /// <returns>This builder.</returns>
         public PartBuilder AddComponent(ContentId type, ComponentConfiguration? configuration = null)
         {
             Components.Add(new ComponentSpec(type, configuration ?? ComponentConfiguration.Empty));
             return this;
         }
 
+        /// <summary>Attaches a registered component by its CLR type.</summary>
+        /// <typeparam name="T">The type used when registering the component.</typeparam>
+        /// <param name="configuration">The values passed to its factory. Omit to use an empty configuration.</param>
+        /// <returns>This builder.</returns>
+        /// <exception cref="InvalidOperationException"><typeparamref name="T"/> has no registered component ID.</exception>
         public PartBuilder AddComponent<T>(ComponentConfiguration? configuration = null) where T : PartComponent =>
             AddComponent(_registry.Components.IdOf<T>(), configuration);
 
+        /// <summary>Validates and registers the configured part on the game thread during mod initialization.</summary>
+        /// <returns>The registered part definition.</returns>
+        /// <exception cref="InvalidDataException">The part definition violates a registration constraint.</exception>
+        /// <exception cref="InvalidOperationException">Registration is closed, the ID is already in use, the component configuration was rejected, or the call is on a different thread.</exception>
         public PartDefinition Register() => _registry.Register(this);
     }
 
+    /// <summary>Creates part builders and build menu categories under a mod namespace.</summary>
     public sealed class PartRegistration
     {
         private readonly PartRegistry _registry;
@@ -164,8 +240,15 @@ namespace StellarWorks.Parts
 
         internal PartRegistration(PartRegistry registry, string owner) => (_registry, _owner) = (registry, owner);
 
+        /// <summary>Starts a definition for a new part.</summary>
+        /// <param name="name">The part's local ID, which is also its initial display name.</param>
+        /// <returns>A builder to configure and register the part.</returns>
         public PartBuilder Create(string name) => new(_registry, new ContentId(_owner, name));
 
+        /// <summary>Registers a category with default display settings in the build menu.</summary>
+        /// <param name="name">The category's local ID.</param>
+        /// <param name="displayName">The fallback category label.</param>
+        /// <returns>The new category ID. Pass its string form to <see cref="PartBuilder.WithCategory"/>.</returns>
         public ContentId RegisterCategory(string name, string displayName)
         {
             var id = new ContentId(_owner, name);

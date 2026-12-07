@@ -12,11 +12,13 @@ using UnityEngine.SceneManagement;
 
 namespace StellarWorks.Game
 {
+    /// <summary>Integrates StellarWorks with the game through MelonLoader's lifecycle.</summary>
     public sealed class Plugin : MelonMod
     {
         private GameBootstrap? _game;
         private string? _dismissedError;
 
+        /// <summary>Initializes the bundled runtime and game integration.</summary>
         public override void OnInitializeMelon()
         {
             RuntimeBundle.InstallResolver();
@@ -25,8 +27,10 @@ namespace StellarWorks.Game
 
         [MethodImpl(MethodImplOptions.NoInlining)]
         private void StartGameIntegration() => _game = new GameBootstrap(message => LoggerInstance.Msg(message));
+        /// <summary>Preloads framework content during MelonLoader's late initialization phase.</summary>
         public override void OnLateInitializeMelon() => _game?.Preload();
 
+        /// <summary>Runs per-frame updates while the game integration is active.</summary>
         public override void OnUpdate()
         {
             if (GameBootstrap.Current != null)
@@ -35,9 +39,15 @@ namespace StellarWorks.Game
             }
         }
 
+        /// <summary>Notifies the loading screen that Unity loaded a scene.</summary>
+        /// <param name="buildIndex">The scene's Unity build index.</param>
+        /// <param name="sceneName">The scene name supplied by Unity.</param>
         public override void OnSceneWasLoaded(int buildIndex, string sceneName) =>
             _game?.LoadingScreen?.SceneLoaded(buildIndex, sceneName);
 
+        /// <summary>Handles world startup and teardown as gameplay and title scenes initialize.</summary>
+        /// <param name="buildIndex">The scene's Unity build index.</param>
+        /// <param name="sceneName">The scene name used to recognize the gameplay scene.</param>
         public override void OnSceneWasInitialized(int buildIndex, string sceneName)
         {
             if (buildIndex == 0 && SceneManager.GetActiveScene().buildIndex == 0)
@@ -50,6 +60,7 @@ namespace StellarWorks.Game
             }
         }
 
+        /// <summary>Draws the dismissible message for a world load failure.</summary>
         public override void OnGUI()
         {
             if (_game?.LastWorldError is not { } error || error == _dismissedError)
@@ -68,6 +79,7 @@ namespace StellarWorks.Game
             GUILayout.EndArea();
         }
 
+        /// <summary>Shuts down the game integration and removes the bundled assembly resolver.</summary>
         public override void OnDeinitializeMelon()
         {
             try

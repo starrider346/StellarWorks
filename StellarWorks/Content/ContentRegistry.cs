@@ -9,6 +9,7 @@ using StellarWorks.Resources;
 
 namespace StellarWorks.Content
 {
+    /// <summary>Provides read-only views of the framework's registered content.</summary>
     public sealed class ContentRegistryView
     {
         private readonly ContentRegistry _registry;
@@ -16,16 +17,26 @@ namespace StellarWorks.Content
 
         internal ContentRegistryView(ContentRegistry registry, PartRegistry parts) => (_registry, _parts) = (registry, parts);
 
+        /// <summary>Gets registered part definitions by content ID.</summary>
         public IReadOnlyDictionary<ContentId, PartDefinition> Parts => _parts.Inspection;
+        /// <summary>Gets registered item definitions, including fluids, by content ID.</summary>
         public IReadOnlyDictionary<ContentId, ItemDefinition> Items => _registry.Items.View;
+        /// <summary>Enumerates the registered item definitions that have a fluid phase.</summary>
         public IEnumerable<ItemDefinition> Fluids => _registry.Items.View.Values.Where(item => item.Phase.HasValue);
+        /// <summary>Gets registered crafting recipes by content ID.</summary>
         public IReadOnlyDictionary<ContentId, RecipeDefinition> Recipes => _registry.Recipes.View;
+        /// <summary>Gets the IDs of registered part component types.</summary>
         public IReadOnlyList<ContentId> Components => _parts.Components.Ids;
+        /// <summary>Gets registered technologies by content ID.</summary>
         public IReadOnlyDictionary<ContentId, ResearchDefinition> Research => _registry.Research.View;
+        /// <summary>Gets registered build menu categories by content ID.</summary>
         public IReadOnlyDictionary<ContentId, CategoryDefinition> BuildCategories => _registry.BuildCategories.View;
+        /// <summary>Gets registered research categories by content ID.</summary>
         public IReadOnlyDictionary<ContentId, CategoryDefinition> ResearchCategories => _registry.ResearchCategories.View;
     }
 
+    /// <summary>Registers content definitions for a single mod namespace.</summary>
+    /// <typeparam name="T">The type of definition accepted by the registry.</typeparam>
     public sealed class ContentRegistration<T> where T : class, IContentDefinition
     {
         private readonly string _owner;
@@ -36,6 +47,13 @@ namespace StellarWorks.Content
             Predicate<T>? accept = null) =>
             (_owner, _registry, _accept) = (owner, registry, accept);
 
+        /// <summary>Validates and adds a definition during mod initialization.</summary>
+        /// <param name="definition">The definition to register. Its ID must belong to this registrar's mod.</param>
+        /// <returns>The stored definition, with collections normalized where applicable.</returns>
+        /// <exception cref="ArgumentNullException"><paramref name="definition"/> is <see langword="null"/>.</exception>
+        /// <exception cref="ArgumentException">The ID belongs to a different namespace.</exception>
+        /// <exception cref="InvalidDataException">The definition is invalid or belongs to a different item registrar.</exception>
+        /// <exception cref="InvalidOperationException">Registration is closed, the ID is already in use, or the call is on a different thread.</exception>
         public T Register(T definition)
         {
             if (definition == null)

@@ -4,29 +4,84 @@ using StellarWorks.Gameplay;
 
 namespace StellarWorks.Industry
 {
+    /// <summary>Describes the observed contents of one inventory slot.</summary>
+    /// <param name="Index">The zero-based slot index.</param>
+    /// <param name="Item">The item ID, or <see langword="null"/> for an empty slot.</param>
+    /// <param name="Quantity">The number of items stored in the slot.</param>
     public readonly record struct InventorySlot(int Index, ContentId? Item, int Quantity);
 
+    /// <summary>Identifies why an inventory operation could not accept the entire request.</summary>
     public enum InventoryFailure
     {
-        None, Unavailable, UnknownItem, InsufficientItems, InsufficientSpace, MutationFailed
+        /// <summary>The requested amount was accepted.</summary>
+        None,
+
+        /// <summary>The inventory cannot be changed in the current session or operation.</summary>
+        Unavailable,
+
+        /// <summary>The item has no supported inventory stack size.</summary>
+        UnknownItem,
+
+        /// <summary>The available item count is below the requested removal.</summary>
+        InsufficientItems,
+
+        /// <summary>The remaining stack and slot capacity is below the requested addition.</summary>
+        InsufficientSpace,
+
+        /// <summary>The underlying inventory operation failed and its changes were rolled back.</summary>
+        MutationFailed
     }
 
+    /// <summary>Reports the outcome of adding or removing items.</summary>
+    /// <param name="Requested">The quantity requested by the caller.</param>
+    /// <param name="Accepted">The quantity added or removed.</param>
+    /// <param name="Failure">The reason any requested items could not be added or removed.</param>
     public readonly record struct InventoryResult(int Requested, int Accepted, InventoryFailure Failure)
     {
+        /// <summary>Gets the portion of the request that was not accepted.</summary>
         public int Remaining => Requested - Accepted;
+        /// <summary>Gets whether the full request succeeded.</summary>
         public bool Complete => Remaining == 0 && Failure == InventoryFailure.None;
     }
 
+    /// <summary>Provides game-thread access to a tracked native inventory.</summary>
+    /// <remarks>Read slots only while <see cref="IsValid"/> is <see langword="true"/>. Writes require a loaded, writable authoritative world.</remarks>
     public interface IInventory
     {
+        /// <summary>Gets the inventory's owning entity, if available.</summary>
         IGameEntity? Owner { get; }
+        /// <summary>Gets whether the inventory can still be read.</summary>
         bool IsValid { get; }
+        /// <summary>Gets whether the inventory can currently accept changes.</summary>
         bool CanMutate { get; }
+        /// <summary>Gets the number of slots in the inventory, including empty slots.</summary>
         int SlotCount { get; }
+        /// <summary>Reads a snapshot of the current slots.</summary>
+        /// <returns>A read-only list in slot order, including empty slots.</returns>
         IReadOnlyList<InventorySlot> GetSlots();
+        /// <summary>Totals the contents of stacks for one item.</summary>
+        /// <param name="item">The item ID to count.</param>
+        /// <returns>The number of matching items in the inventory.</returns>
         int Count(ContentId item);
+        /// <summary>Calculates how many more items of a given type can fit.</summary>
+        /// <param name="item">The item ID to check.</param>
+        /// <returns>The total free stack and slot capacity for the item, or zero for an unsupported item.</returns>
         int SpaceFor(ContentId item);
+        /// <summary>Attempts to add a quantity of items to the inventory.</summary>
+        /// <param name="item">The item ID to add.</param>
+        /// <param name="quantity">The quantity requested, from 1 to 65,535.</param>
+        /// <param name="allowPartial">Whether to fill the available space when it cannot hold the whole quantity.</param>
+        /// <returns>The quantity added and any reason for a shortfall.</returns>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="quantity"/> is outside the supported range.</exception>
+        /// <exception cref="AggregateException">The mutation failed and the previous inventory state could not be restored.</exception>
         InventoryResult TryAdd(ContentId item, int quantity, bool allowPartial = false);
+        /// <summary>Attempts to remove a quantity of items from the inventory.</summary>
+        /// <param name="item">The item ID to remove.</param>
+        /// <param name="quantity">The quantity requested, from 1 to 65,535.</param>
+        /// <param name="allowPartial">Whether to remove available items when the total is below the requested quantity.</param>
+        /// <returns>The quantity removed and any reason for a shortfall.</returns>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="quantity"/> is outside the supported range.</exception>
+        /// <exception cref="AggregateException">The mutation failed and the previous inventory state could not be restored.</exception>
         InventoryResult TryRemove(ContentId item, int quantity, bool allowPartial = false);
     }
 

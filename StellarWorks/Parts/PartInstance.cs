@@ -9,26 +9,46 @@ using StellarWorks.Resources;
 
 namespace StellarWorks.Parts
 {
+    /// <summary>Provides a component with its part's identity, geometry and runtime services.</summary>
     public sealed class PartContext
     {
         private readonly PartInstance _instance;
         internal PartContext(PartInstance instance) => _instance = instance;
 
+        /// <summary>Gets the part's persistent identifier.</summary>
         public Guid Id => _instance.Id;
+        /// <summary>Gets the persistent identifier of the part's current ship.</summary>
         public Guid ShipId => _instance.ShipId;
+        /// <summary>Gets whether this part instance belongs to the authoritative simulation.</summary>
         public bool IsAuthoritative => _instance.Authority;
+        /// <summary>Gets the registered definition of this part.</summary>
         public PartDefinition Definition => _instance.Definition;
+        /// <summary>Gets the sockets in part-local coordinates with mounting offsets applied.</summary>
         public IReadOnlyList<PartSocket> Sockets => _instance.Geometry.Sockets;
+        /// <summary>Gets the resource ports and connections available to this part.</summary>
         public PartResources Resources { get; internal set; } = PartResources.Empty;
+        /// <summary>Gets the native inventory provided by this part, if available.</summary>
         public IInventory? Inventory { get; internal set; }
+        /// <summary>Gets the Unity root transform of the visual instance, if available.</summary>
         public UnityEngine.Transform? VisualRoot { get; internal set; }
+        /// <summary>Gets the current native ship and part indices, if the part has a native binding.</summary>
         public (uint ShipId, ushort PartId)? NativeAddress { get; internal set; }
+        /// <summary>Gets whether the part has entered its active lifecycle and is still attached to the world.</summary>
         public bool IsActive => _instance.Active;
         internal WorldView? Session => _instance.Session;
         internal IPart? Entity { get; set; }
 
+        /// <summary>Looks up an enabled component of the specified registered CLR type on this part instance.</summary>
+        /// <typeparam name="T">The exact type used when registering the component.</typeparam>
+        /// <returns>The enabled instance, or <see langword="null"/> if it is absent for this role or disabled.</returns>
         public T? GetComponent<T>() where T : PartComponent => _instance.Get<T>();
 
+        /// <summary>Reads a value published by an authoritative component on this part.</summary>
+        /// <typeparam name="T">The type to deserialize the value as.</typeparam>
+        /// <param name="component">The ID of the component that owns the field.</param>
+        /// <param name="key">The field name set by <see cref="ReplicateAttribute"/>.</param>
+        /// <param name="defaultValue">The value to use until the field is available.</param>
+        /// <returns>The replicated value or the supplied default if the field is absent.</returns>
         public T Replicated<T>(ContentId component, string key, T defaultValue = default!) =>
             _instance.ReadReplicated(component, key, defaultValue);
 

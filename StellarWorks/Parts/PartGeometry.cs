@@ -3,8 +3,15 @@ using StellarWorks.Assets;
 
 namespace StellarWorks.Parts
 {
+    /// <summary>Describes a resolved socket on a part, after applying its mounting offset.</summary>
+    /// <param name="Id">The socket's local ID.</param>
+    /// <param name="Kind">The connection type.</param>
+    /// <param name="Slot">The cable slot index, or <see langword="null"/> for a structural socket.</param>
+    /// <param name="Position">The resolved position relative to the part origin.</param>
+    /// <param name="Rotation">The resolved orientation relative to the part.</param>
     public sealed record PartSocket(string Id, SocketKind Kind, byte? Slot, Vector3 Position, Quaternion Rotation)
     {
+        /// <summary>Gets or sets the optional label for the socket.</summary>
         public string? Label { get; init; }
     }
 

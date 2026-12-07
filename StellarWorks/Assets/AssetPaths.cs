@@ -4,15 +4,22 @@ using StellarWorks.API;
 
 namespace StellarWorks.Assets
 {
+    /// <summary>Identifies a file or embedded resource relative to a registered mod's asset root.</summary>
     public sealed class AssetReference : IEquatable<AssetReference>
     {
+        /// <summary>Creates a reference to a mod asset.</summary>
+        /// <param name="owner">The namespace that supplies the asset.</param>
+        /// <param name="path">A relative path with forward slashes and no empty, dot or parent segments.</param>
+        /// <exception cref="ArgumentException">The owner segment or relative path is invalid.</exception>
         public AssetReference(string owner, string path)
         {
             Owner = ContentId.Segment(owner, nameof(owner));
             Path = AssetPaths.Canonical(path);
         }
 
+        /// <summary>Gets the namespace that supplies the asset.</summary>
         public string Owner { get; }
+        /// <summary>Gets the relative asset path.</summary>
         public string Path { get; }
 
         internal static AssetReference Parse(string owner, string path)
@@ -23,9 +30,19 @@ namespace StellarWorks.Assets
                 : new AssetReference(path!.Substring(0, split), path.Substring(split + 1));
         }
 
+        /// <summary>Tests whether two asset references have the same namespace and case-sensitive path.</summary>
+        /// <param name="other">The reference to compare against.</param>
+        /// <returns><see langword="true"/> when both refer to the same asset path and owner.</returns>
         public bool Equals(AssetReference? other) => other != null && Owner == other.Owner && Path == other.Path;
+        /// <summary>Tests whether an object is an equivalent asset reference.</summary>
+        /// <param name="obj">The object to compare against.</param>
+        /// <returns><see langword="true"/> when it is an asset reference with a matching owner and path.</returns>
         public override bool Equals(object? obj) => Equals(obj as AssetReference);
+        /// <summary>Gets a hash code from the owner and path.</summary>
+        /// <returns>The hash code for this reference.</returns>
         public override int GetHashCode() => HashCode.Combine(Owner, Path);
+        /// <summary>Formats the reference as <c>owner:path</c>.</summary>
+        /// <returns>The qualified asset path.</returns>
         public override string ToString() => $"{Owner}:{Path}";
     }
 

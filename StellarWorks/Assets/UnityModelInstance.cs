@@ -3,6 +3,7 @@ using UnityEngine;
 
 namespace StellarWorks.Assets
 {
+    /// <summary>Owns the Unity objects and resources of an instantiated model.</summary>
     public sealed class UnityModelInstance : IDisposable
     {
         private readonly UnityModels _models = new();
@@ -24,8 +25,11 @@ namespace StellarWorks.Assets
             }
         }
 
+        /// <summary>Gets the root transform created for the instance.</summary>
         public Transform Root { get; }
 
+        /// <summary>Destroys the instance's Unity objects and releases its rendering resources.</summary>
+        /// <exception cref="InvalidOperationException">The call is on a thread other than the game thread.</exception>
         public void Dispose()
         {
             if (Environment.CurrentManagedThreadId != _gameThread)

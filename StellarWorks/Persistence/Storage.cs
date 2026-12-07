@@ -2,19 +2,63 @@ using StellarWorks.Core;
 
 namespace StellarWorks.Persistence
 {
-    public enum StorageScope { Global, World, Ship, Part, Player, Entity }
+    /// <summary>Selects the lifetime or persistent entity to which stored values belong.</summary>
+    public enum StorageScope
+    {
+        /// <summary>Local data shared across worlds.</summary>
+        Global,
 
+        /// <summary>Data stored with one authoritative world.</summary>
+        World,
+
+        /// <summary>Data associated with a persistent ship.</summary>
+        Ship,
+
+        /// <summary>Data associated with a persistent part.</summary>
+        Part,
+
+        /// <summary>Data associated with a persistent player.</summary>
+        Player,
+
+        /// <summary>Data associated with a mod-defined persistent entity.</summary>
+        Entity
+    }
+
+    /// <summary>Reads and writes JSON values within one mod storage scope.</summary>
+    /// <remarks>Keys are case-sensitive and accept 1–256 characters without control characters.</remarks>
     public interface IModData
     {
+        /// <summary>Reads a value by key and deserializes it as the requested type.</summary>
+        /// <typeparam name="T">The type to deserialize the value as.</typeparam>
+        /// <param name="key">The key within the scope.</param>
+        /// <param name="defaultValue">The fallback when the key is absent.</param>
+        /// <returns>The stored value, or <paramref name="defaultValue"/> for a missing key.</returns>
         T Get<T>(string key, T defaultValue = default!);
+        /// <summary>Tests whether the scope contains a stored entry.</summary>
+        /// <param name="key">The key to check.</param>
+        /// <returns><see langword="true"/> when the key exists, including entries whose value is JSON null.</returns>
         bool Contains(string key);
+        /// <summary>Stores or replaces a value in this scope.</summary>
+        /// <typeparam name="T">The type of the value to serialize.</typeparam>
+        /// <param name="key">The key within the scope.</param>
+        /// <param name="value">The value to serialize to JSON.</param>
         void Set<T>(string key, T value);
+        /// <summary>Removes a value from the scope.</summary>
+        /// <param name="key">The key to remove.</param>
+        /// <returns><see langword="true"/> if an entry was removed.</returns>
         bool Remove(string key);
+        /// <summary>Lists the keys present in this scope.</summary>
+        /// <returns>A snapshot sorted in ordinal order.</returns>
         IReadOnlyList<string> Keys();
     }
 
+    /// <summary>Provides direct access and atomic batch edits for one mod storage scope.</summary>
     public interface IModStorage : IModData
     {
+        /// <summary>Applies edits to a copy of the scope and commits them together if the callback succeeds.</summary>
+        /// <param name="operation">A synchronous callback that reads and writes through the supplied <see cref="IModData"/>.</param>
+        /// <remarks>The supplied data view is valid only during the callback. Use it for all writes in the batch.</remarks>
+        /// <exception cref="ArgumentNullException"><paramref name="operation"/> is <see langword="null"/>.</exception>
         void Batch(Action<IModData> operation);
     }
 

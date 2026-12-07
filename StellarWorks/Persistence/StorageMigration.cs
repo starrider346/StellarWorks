@@ -7,6 +7,8 @@ namespace StellarWorks.Persistence
         internal Dictionary<int, Action<StorageMigration>> Steps { get; } = new();
     }
 
+    /// <summary>Provides temporary access to a mod's stored values while upgrading one database.</summary>
+    /// <remarks>Use the migration and its data views on the calling thread within the synchronous upgrade callback.</remarks>
     public sealed class StorageMigration : IDisposable
     {
         private readonly StorageSnapshot _snapshot;
@@ -19,8 +21,10 @@ namespace StellarWorks.Persistence
         internal StorageMigration(StorageSnapshot snapshot, string mod, bool global) =>
             (_snapshot, _mod, _global) = (snapshot, mod, global);
 
+        /// <summary>Gets whether the migration is running for the database shared across worlds.</summary>
         public bool IsGlobal => _global;
 
+        /// <summary>Gets the scopes and entity IDs that currently contain entries for this mod.</summary>
         public IReadOnlyList<(StorageScope Scope, Guid Entity)> Scopes
         {
             get
@@ -31,6 +35,12 @@ namespace StellarWorks.Persistence
             }
         }
 
+        /// <summary>Opens a data view for a scope in the current database.</summary>
+        /// <param name="scope">The scope to edit.</param>
+        /// <param name="entity">The persistent ID for an entity scope. Use <see cref="Guid.Empty"/> for a global or world scope.</param>
+        /// <returns>A data view valid for the duration of the migration callback.</returns>
+        /// <exception cref="ArgumentException">The scope is invalid or the entity ID is inappropriate for the selected scope.</exception>
+        /// <exception cref="InvalidOperationException">The scope belongs to a different database or the migration is unavailable on this thread.</exception>
         public IModData For(StorageScope scope, Guid entity = default)
         {
             CheckOpen();
@@ -56,6 +66,7 @@ namespace StellarWorks.Persistence
             }
         }
 
+        /// <summary>Closes the migration and invalidates its open data views.</summary>
         public void Dispose()
         {
             foreach (var edit in _edits)

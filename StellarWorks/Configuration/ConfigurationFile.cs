@@ -6,22 +6,41 @@ using StellarWorks.Core;
 
 namespace StellarWorks.Configuration
 {
+    /// <summary>Provides access to the values in one configuration file during a schema upgrade.</summary>
+    /// <remarks>Use the migration only within the synchronous callback registered with <see cref="ModConfiguration.RegisterMigration"/>.</remarks>
     public sealed class ConfigurationMigration
     {
         private JObject? _values;
         internal ConfigurationMigration(SettingScope scope, JObject values) => (Scope, _values) = (scope, values);
 
+        /// <summary>Gets the scope of the configuration file being migrated.</summary>
         public SettingScope Scope { get; }
         private JObject Values => _values ?? throw new InvalidOperationException("The configuration migration has ended.");
 
+        /// <summary>Decodes a value by its local setting key.</summary>
+        /// <typeparam name="T">The type to deserialize the value as.</typeparam>
+        /// <param name="key">The mod-local setting ID.</param>
+        /// <param name="fallback">The value to return when the key is absent.</param>
+        /// <returns>The decoded value or the supplied fallback.</returns>
         public T Get<T>(string key, T fallback = default!) => Values[ContentId.Segment(key, nameof(key))] is { } value
             ? value.ToObject<T>(JsonData.Serializer())! : fallback;
 
+        /// <summary>Serializes and stores a value under a local setting key.</summary>
+        /// <typeparam name="T">The type of value being stored.</typeparam>
+        /// <param name="key">The mod-local setting ID.</param>
+        /// <param name="value">The value to store. A null value is stored as JSON null.</param>
         public void Set<T>(string key, T value) => Values[ContentId.Segment(key, nameof(key))] =
             value == null ? JValue.CreateNull() : JToken.FromObject(value, JsonData.Serializer());
 
+        /// <summary>Removes a value from the file being migrated.</summary>
+        /// <param name="key">The mod-local setting ID.</param>
+        /// <returns><see langword="true"/> when an entry was removed.</returns>
         public bool Remove(string key) => Values.Remove(ContentId.Segment(key, nameof(key)));
 
+        /// <summary>Moves a stored value to a new key if the source key exists.</summary>
+        /// <param name="from">The current mod-local setting ID.</param>
+        /// <param name="to">The new, unused mod-local setting ID.</param>
+        /// <exception cref="InvalidDataException">The destination key already exists.</exception>
         public void Rename(string from, string to)
         {
             if (Values[ContentId.Segment(from, nameof(from))] is not { } value)

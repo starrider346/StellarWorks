@@ -1,15 +1,19 @@
 namespace StellarWorks.Assets
 {
+    /// <summary>Holds a reference to a cached model until released.</summary>
     public sealed class ModelLease : IDisposable
     {
         private Action? _release;
 
         internal ModelLease(ModelAsset asset, Action release) => (Asset, _release) = (asset, release);
+        /// <summary>Gets the imported model held by this lease.</summary>
         public ModelAsset Asset { get; }
 
+        /// <summary>Releases the cache reference. Subsequent calls have no effect.</summary>
         public void Dispose() => Interlocked.Exchange(ref _release, null)?.Invoke();
     }
 
+    /// <summary>Loads mod-owned models and creates Unity instances from them.</summary>
     public sealed class ModAssets
     {
         private readonly ModelCache _cache;
@@ -18,9 +22,21 @@ namespace StellarWorks.Assets
 
         internal ModAssets(ModelCache cache, string owner) => (_cache, _owner) = (cache, owner);
 
+        /// <summary>Loads or reuses a cached static glTF model.</summary>
+        /// <param name="path">A relative asset path or a qualified <c>owner:path</c> reference.</param>
+        /// <param name="cancellationToken">A token that can cancel waiting for the model.</param>
+        /// <returns>A task that yields a lease, which the caller must dispose when finished with the model.</returns>
+        /// <remarks>The glTF must embed its buffers and images.</remarks>
+        /// <exception cref="InvalidDataException">The asset cannot be read or imported.</exception>
+        /// <exception cref="OperationCanceledException">The wait was canceled.</exception>
         public Task<ModelLease> LoadModelAsync(string path, CancellationToken cancellationToken = default) =>
             _cache.AcquireAsync(AssetReference.Parse(_owner, path), cancellationToken);
 
+        /// <summary>Instantiates a loaded model under a Unity transform.</summary>
+        /// <param name="model">A lease for the model to instantiate.</param>
+        /// <param name="parent">The Unity parent for the model's root.</param>
+        /// <returns>The instance, which the caller must dispose on the game thread when it is no longer needed.</returns>
+        /// <exception cref="InvalidOperationException">The call is on a thread other than the game thread.</exception>
         public UnityModelInstance InstantiateModel(ModelLease model, UnityEngine.Transform parent)
         {
             if (Environment.CurrentManagedThreadId != _gameThread)
@@ -30,6 +46,9 @@ namespace StellarWorks.Assets
             return new UnityModelInstance(model.Asset, parent);
         }
 
+        /// <summary>Evicts a model from the cache so the next load imports it again.</summary>
+        /// <param name="path">The path relative to this mod's asset root.</param>
+        /// <remarks>Existing leases keep their imported model.</remarks>
         public void InvalidateModel(string path) => _cache.Invalidate(new AssetReference(_owner, path));
     }
 

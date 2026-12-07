@@ -5,6 +5,7 @@ using StellarWorks.Gameplay;
 
 namespace StellarWorks.Configuration
 {
+    /// <summary>Registers typed settings and versioned configuration file migrations for a mod.</summary>
     public sealed class ModConfiguration
     {
         private readonly Framework _framework;
@@ -23,8 +24,17 @@ namespace StellarWorks.Configuration
 
         internal EventStream<SettingChangedEvent> Stream { get; }
         internal IEnumerable<Setting> Entries => _settings.Values;
+        /// <summary>Gets the event raised after one of this mod's setting values changes.</summary>
         public ModEvent<SettingChangedEvent> Changed => new(Stream, _owner);
 
+        /// <summary>Defines a typed setting under the mod's namespace during initialization.</summary>
+        /// <typeparam name="T">A supported type. Use <see cref="bool"/>, <see cref="string"/>, <see cref="int"/>, <see cref="float"/>, <see cref="double"/> or an enum.</typeparam>
+        /// <param name="id">The local setting ID, unique within the mod.</param>
+        /// <param name="defaultValue">The fallback value, which must satisfy the setting's validation.</param>
+        /// <param name="options">The setting metadata and validation. Omit to use client-local defaults.</param>
+        /// <returns>The handle used to read or update the setting.</returns>
+        /// <exception cref="ArgumentException">The type, local ID, options or default value is invalid.</exception>
+        /// <exception cref="InvalidOperationException">The ID is in use, the mod reached its setting limit, registration is closed, or the call is on a different thread.</exception>
         public Setting<T> Define<T>(string id, T defaultValue, SettingOptions<T>? options = null)
         {
             CheckRegistration();
@@ -56,6 +66,10 @@ namespace StellarWorks.Configuration
             return setting;
         }
 
+        /// <summary>Sets the schema version used by this mod's configuration files.</summary>
+        /// <param name="version">A positive version number. The default is 1.</param>
+        /// <remarks>Declare this during initialization before reading or writing settings stored in configuration files.</remarks>
+        /// <exception cref="InvalidOperationException">The version is invalid, the files have been accessed, or registration is unavailable.</exception>
         public void DefineSchema(int version)
         {
             CheckRegistration();
@@ -66,6 +80,11 @@ namespace StellarWorks.Configuration
             _schema = version;
         }
 
+        /// <summary>Registers a one-version upgrade for this mod's configuration files.</summary>
+        /// <param name="fromVersion">The positive schema version the callback upgrades from.</param>
+        /// <param name="operation">The synchronous edit that upgrades the file from that version to the next.</param>
+        /// <remarks>Register migrations during initialization before the configuration files are loaded.</remarks>
+        /// <exception cref="ArgumentException">The version or callback is invalid, the version is already registered, or configuration files have been opened.</exception>
         public void RegisterMigration(int fromVersion, Action<ConfigurationMigration> operation)
         {
             CheckRegistration();
