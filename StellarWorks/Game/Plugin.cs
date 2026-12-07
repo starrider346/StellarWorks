@@ -5,7 +5,7 @@ using StellarWorks.Game.Internal;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
-[assembly: MelonInfo(typeof(Plugin), "StellarWorks", "1.2.0", "StriderDev")]
+[assembly: MelonInfo(typeof(Plugin), "StellarWorks", "1.2.1", "StriderDev")]
 [assembly: MelonGame("CuriousOwlGames", "StellarDrive")]
 [assembly: MelonPriority(-1000)]
 [assembly: MelonOptionalDependencies("Microsoft.Data.Sqlite", "SharpGLTF.Core", "SQLitePCLRaw.batteries_v2", "SQLitePCLRaw.core")]
