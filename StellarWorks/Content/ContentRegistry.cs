@@ -33,6 +33,25 @@ namespace StellarWorks.Content
         public IReadOnlyDictionary<ContentId, CategoryDefinition> BuildCategories => _registry.BuildCategories.View;
         /// <summary>Gets registered research categories by content ID.</summary>
         public IReadOnlyDictionary<ContentId, CategoryDefinition> ResearchCategories => _registry.ResearchCategories.View;
+
+        /// <summary>Enumerates all registered items, including fluids, that have the given tag.</summary>
+        /// <param name="tag">The tag to match using a case-sensitive ordinal comparison.</param>
+        /// <returns>The matching item definitions in content ID order.</returns>
+        /// <exception cref="ArgumentNullException"><paramref name="tag"/> is <see langword="null"/>.</exception>
+        public IEnumerable<ItemDefinition> GetItemsWithTag(string tag)
+        {
+            if (tag == null)
+            {
+                throw new ArgumentNullException(nameof(tag));
+            }
+            return Items.Values.Where(item => item.Tags.Contains(tag, StringComparer.Ordinal));
+        }
+
+        /// <summary>Gets the tags for a registered item or fluid.</summary>
+        /// <param name="id">The item's content ID.</param>
+        /// <returns>A read-only list of tags, or an empty list if the item is untagged or unregistered.</returns>
+        public IReadOnlyList<string> GetItemTags(ContentId id) =>
+            Items.TryGetValue(id, out var item) ? item.Tags : Array.Empty<string>();
     }
 
     /// <summary>Registers content definitions for a single mod namespace.</summary>
@@ -141,10 +160,21 @@ namespace StellarWorks.Content
 
         internal object Describe(Func<AssetReference?, string?> iconDigest) => new
         {
-            Items = Items.View.Values.Select(item => new
+            Items = Items.View.Values.Select(item =>
             {
-                item.Id, item.Name, item.Description, item.NameKey, item.DescriptionKey, Icon = iconDigest(item.Icon),
-                item.StackSize, item.Mass, item.Phase, item.FluidColorRgb, Metadata = JsonData.Canonical(item.Metadata.ToJson())
+                var entry = new
+                {
+                    item.Id, item.Name, item.Description, item.NameKey, item.DescriptionKey, Icon = iconDigest(item.Icon),
+                    item.StackSize, item.Mass, item.Phase, item.FluidColorRgb, Metadata = JsonData.Canonical(item.Metadata.ToJson())
+                };
+                if (item.Tags.Count == 0)
+                {
+                    return (object)entry;
+                }
+
+                var taggedEntry = JObject.FromObject(entry, JsonData.Serializer());
+                taggedEntry.Add(nameof(ItemDefinition.Tags), new JArray(item.Tags));
+                return taggedEntry;
             }),
             CraftingRulesVersion = 3,
             Recipes = Recipes.View.Values,
@@ -330,7 +360,17 @@ namespace StellarWorks.Content
             Require(definition.StackSize > 0 && float.IsFinite(definition.Mass) && definition.Mass is >= 0 and <= 1_000_000 &&
                 (!definition.Phase.HasValue || Enum.IsDefined(typeof(FluidPhase), definition.Phase.Value)) &&
                 definition.FluidColorRgb <= 0xFFFFFF && definition.Metadata != null, definition.Id, "invalid item settings");
-            return definition;
+            if (ReferenceEquals(definition.Tags, Array.Empty<string>()))
+            {
+                return definition;
+            }
+
+            var tags = definition.Tags?.Distinct(StringComparer.Ordinal).OrderBy(tag => tag, StringComparer.Ordinal).ToArray();
+            if (tags == null || tags.Any(string.IsNullOrWhiteSpace))
+            {
+                throw new InvalidDataException($"Content '{definition.Id}': item tags must be a list of non-blank strings.");
+            }
+            return definition with { Tags = Array.AsReadOnly(tags) };
         }
 
         private RecipeDefinition ValidateRecipe(RecipeDefinition definition)

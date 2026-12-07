@@ -42,6 +42,9 @@ namespace StellarWorks.Content
         public FluidPhase? Phase { get; init; }
         /// <summary>Gets or sets the fluid display color as a 24-bit <c>0xRRGGBB</c> value.</summary>
         public uint FluidColorRgb { get; init; } = 0x68B1D6;
+        /// <summary>Gets or sets the item's case-sensitive tags. Each tag must contain a non-whitespace character.</summary>
+        /// <remarks>Registration stores a read-only list of unique tags in ordinal order.</remarks>
+        public IReadOnlyList<string> Tags { get; init; } = Array.Empty<string>();
         /// <summary>Gets or sets custom metadata attached to the definition.</summary>
         public ComponentConfiguration Metadata { get; init; } = ComponentConfiguration.Empty;
     }
