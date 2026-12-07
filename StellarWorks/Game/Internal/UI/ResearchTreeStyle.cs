@@ -1,3 +1,4 @@
+using Core.Values;
 using TMPro;
 using UnityEngine;
 using UnityEngine.Events;
@@ -7,21 +8,39 @@ namespace StellarWorks.Game.Internal.UI
 {
     internal sealed class ResearchTreeStyle
     {
-        internal static readonly Color Background = new Color32(11, 19, 29, 255);
-        internal static readonly Color Panel = new Color32(19, 29, 41, 255);
-        internal static readonly Color Surface = new Color32(30, 45, 60, 255);
-        internal static readonly Color Border = new Color32(54, 74, 91, 255);
-        internal static readonly Color Foreground = new Color32(231, 239, 245, 255);
-        internal static readonly Color Muted = new Color32(164, 185, 199, 255);
-        internal static readonly Color Completed = new Color32(120, 210, 167, 255);
-        internal readonly Color Accent;
         private readonly TMP_Text _sample;
+        private readonly Image? _frame, _controlFill, _controlBorder;
 
-        internal ResearchTreeStyle(TMP_Text sample, Color accent)
+        internal Color Background { get; }
+        internal Color Panel { get; }
+        internal Color Surface { get; }
+        internal Color Border { get; }
+        internal Color Foreground { get; }
+        internal Color Muted { get; }
+        internal Color Completed { get; }
+        internal Color Accent { get; }
+        internal Color Selected { get; }
+        internal Color CompletedBackground { get; }
+        internal Color UnavailableBackground { get; }
+
+        internal ResearchTreeStyle(TMP_Text sample, GameColorPalette palette, GameObject menu, Button purchase)
         {
             _sample = sample;
-            Accent = Color.Lerp(new Color32(123, 221, 244, 255), accent, .25f);
-            Accent.a = 1;
+            _frame = menu.transform.Find("Border")?.GetComponent<Image>();
+            _controlFill = purchase.transform.Find("Background")?.GetComponent<Image>();
+            _controlBorder = purchase.transform.Find("Border")?.GetComponent<Image>();
+
+            Background = palette.uiBackgroundColor;
+            Accent = palette.uiLineColor;
+            Selected = palette.uiSelectedButtonColor;
+            CompletedBackground = palette.uiCompletedButtonBackgroundColor;
+            UnavailableBackground = palette.uiUnavailableButtonBackgroundColor;
+            Panel = Color.Lerp(Background, Selected, .10f);
+            Surface = Color.Lerp(Background, Selected, .24f);
+            Border = Color.Lerp(Background, Accent, .53f);
+            Foreground = palette.uiTextColor;
+            Muted = palette.uiTextColorUnavailable;
+            Completed = palette.uiTextColorCompleted;
         }
 
         internal TMP_Text Label(string name, Transform parent, string text, float size, Color color, bool bold = false)
@@ -37,8 +56,7 @@ namespace StellarWorks.Game.Internal.UI
         internal Button Button(string name, Transform parent, string caption, UnityAction click)
         {
             var root = OptionsLayout.Rect(name, parent);
-            var image = root.gameObject.AddComponent<Image>();
-            image.color = Surface;
+            var (image, _) = ControlImage(root);
             var button = root.gameObject.AddComponent<Button>();
             button.targetGraphic = image;
             button.colors = ControlColors();
@@ -49,6 +67,46 @@ namespace StellarWorks.Game.Internal.UI
             Fill(label.rectTransform, left: 7, right: 7);
             return button;
         }
+
+        internal (Image Fill, Image? Contour) ControlImage(RectTransform root)
+        {
+            var image = AddImage(root, _controlFill, Surface);
+            image.raycastTarget = true;
+            if (_controlBorder == null || _controlBorder.sprite == null)
+            {
+                return (image, null);
+            }
+            var contour = OptionsLayout.Rect("Contour", root);
+            Fill(contour);
+            return (image, AddImage(contour, _controlBorder, Border));
+        }
+
+        internal void AddFrame(RectTransform root)
+        {
+            if (_frame != null && _frame.sprite != null)
+            {
+                var border = OptionsLayout.Rect("Research frame", root);
+                Fill(border);
+                AddImage(border, _frame, _frame.color).fillCenter = false;
+            }
+        }
+
+        private static Image AddImage(RectTransform rect, Image? sample, Color tint)
+        {
+            var image = rect.gameObject.AddComponent<Image>();
+            if (sample != null)
+            {
+                image.sprite = sample.sprite;
+                image.type = sample.type;
+                
+                image.pixelsPerUnitMultiplier = sample.pixelsPerUnitMultiplier * 3;
+            }
+            image.color = tint;
+            image.raycastTarget = false;
+            return image;
+        }
+
+        internal static Color Opacity(Color color, float alpha) => new(color.r, color.g, color.b, alpha);
 
         internal static ColorBlock ControlColors()
         {

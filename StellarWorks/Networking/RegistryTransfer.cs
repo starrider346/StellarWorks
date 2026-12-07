@@ -11,7 +11,7 @@ namespace StellarWorks.Networking
 {
     internal static class RegistryTransfer
     {
-        internal const int Protocol = 8;
+        internal const int Protocol = 9;
         internal static readonly UTF8Encoding Utf8 = new(false, true);
         internal const int MaximumBytes = 4 * 1024 * 1024;
 

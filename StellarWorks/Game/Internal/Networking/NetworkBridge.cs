@@ -136,6 +136,10 @@ namespace StellarWorks.Game.Internal
                     {
                         ReceivePartObservation(sender, session, body.Span);
                     }
+                    else if (kind == WireKind.CraftRequest && channel == Channel.Reliable)
+                    {
+                        ReceiveCraftRequest(manager, sender, session, body.Span);
+                    }
                     else
                     {
                         RejectFrame(manager, sender);
@@ -159,6 +163,10 @@ namespace StellarWorks.Game.Internal
                 else if (kind == WireKind.ObservationsRevoked && channel == Channel.Reliable && body.IsEmpty)
                 {
                     RevokeVisualObservations();
+                }
+                else if (kind == WireKind.CraftResult && channel == Channel.Reliable)
+                {
+                    ReceiveCraftResult(manager, body.Span);
                 }
                 else
                 {
@@ -274,7 +282,8 @@ namespace StellarWorks.Game.Internal
             internal int InvalidFrames;
             internal readonly Dictionary<PartAddress, Guid> Observations = new();
             internal readonly HashSet<PartAddress> PendingFrames = new();
-            internal LegacyBudget ObservationBudget, FrameBudget;
+            internal LegacyBudget ObservationBudget, FrameBudget, CraftBudget;
+            internal ulong LastCraftRequest;
         }
     }
 }

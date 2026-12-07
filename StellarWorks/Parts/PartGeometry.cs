@@ -18,7 +18,7 @@ namespace StellarWorks.Parts
         internal IReadOnlyList<JigsawEndpoint> JigsawNodes { get; }
         internal Matrix4x4 ModelOffset { get; }
 
-        internal PartGeometry(PartDefinition definition, ModelAsset model)
+        internal PartGeometry(PartDefinition definition, ModelAsset? model)
         {
             if (definition.Mount != null)
             {
@@ -33,7 +33,7 @@ namespace StellarWorks.Parts
 
             Boxes = Array.AsReadOnly(definition.Colliders.Select(box =>
             {
-                var nodeTransform = box.Node == null ? Matrix4x4.Identity : model.GetNode(box.Node).PartTransform;
+                var nodeTransform = box.Node == null ? Matrix4x4.Identity : model!.GetNode(box.Node).PartTransform;
                 var transform = nodeTransform * ModelOffset;
                 var (scale, rotation, _) = ModelTransforms.Decompose(transform);
                 return new PartBox(box.Size * Vector3.Abs(scale), Vector3.Transform(box.Center, transform), rotation);

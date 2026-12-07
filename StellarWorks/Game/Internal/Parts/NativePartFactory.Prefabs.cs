@@ -1,10 +1,13 @@
+using Players.Interface.Model;
 using Ships.Interface.Model;
 using Ships.Interface.Model.Parts;
 using Ships.Interface.Settings;
 using Ships.Parts.Common;
+using StellarWorks.Content;
 using StellarWorks.Game.Assets;
 using StellarWorks.Parts;
 using UnityEngine;
+using NativePartInteraction = Ships.Parts.Common.PartInteraction;
 using Object = UnityEngine.Object;
 
 namespace StellarWorks.Game.Internal
@@ -14,9 +17,22 @@ namespace StellarWorks.Game.Internal
         private NativePart Build(PartAsset asset, ushort id)
         {
             var definition = asset.Definition;
-            var costs = definition.Costs.Select(Content.Cost).ToList();
-            var technologies = Content.Requirements(definition).ToArray();
+            var settings = CreateSettings(definition, id);
+            var craftingBounds = BuildPrefab(settings, asset);
+            Texture2D? icon = null;
+            if (asset.Icon != null)
+            {
+                icon = UnityModels.ReadTexture(asset.Icon, definition.Id + " icon", linear: false);
+                _owned.Add(icon);
+            }
+            return new NativePart(asset, settings, Content.Requirements(definition).ToArray(), icon)
+            {
+                CraftingInteractionBounds = craftingBounds
+            };
+        }
 
+        private PartSettings CreateSettings(PartDefinition definition, ushort id)
+        {
             var settings = ScriptableObject.CreateInstance<PartSettings>();
             _owned.Add(settings);
             settings.hideFlags = HideFlags.HideAndDontSave;
@@ -34,8 +50,6 @@ namespace StellarWorks.Game.Internal
                 }
             }
             settings.mass = definition.Mass;
-            settings.size = UnityModels.Vector(definition.Size);
-            settings.thumbnailRotation = Quaternion.identity;
             settings.internalStateClass = definition.HasNativeStorage ? "StorageState" : "DefaultState";
             settings.customCreationClass = "";
             settings.snappingStyle = definition.Surface switch
@@ -45,36 +59,74 @@ namespace StellarWorks.Game.Internal
                 PlacementSurface.Any or PlacementSurface.Jigsaw => SnappingStyle.PreciseOnAny,
                 _ => throw new InvalidDataException("Unsupported part placement surface.")
             };
-            _buildCost.SetValue(settings, costs);
+            _buildCost.SetValue(settings, definition.Costs.Select(Content.Cost).ToList());
             settings.part = Child(_holder!.transform, definition.Id.ToString());
-            var bounds = BoundsFor(asset.Geometry.Boxes);
-            var partBounds = settings.part.AddComponent<ShipPartBounds>();
-            partBounds.center = bounds.center;
-            partBounds.bounds = bounds.size;
+            return settings;
+        }
 
-            var visuals = Child(settings.part.transform, "Visuals");
-            visuals.AddComponent<DefaultShipPartVisuals>();
-            _models!.Instantiate(asset.Model.Asset, visuals.transform, asset.Geometry.ModelOffset);
+        private Bounds? BuildPrefab(PartSettings settings, PartAsset asset)
+        {
+            var part = settings.part.transform;
+            Bounds footprint;
+            Bounds? craftingBounds = null;
+            GameObject visuals;
+            if (asset.Definition.NativeModelPartId is { } partId)
+            {
+                var (stock, model) = LoadNativeVisual(partId);
+                settings.size = stock.size;
+                settings.thumbnailRotation = stock.thumbnailRotation;
+                footprint = stock.Bounds;
+                visuals = Object.Instantiate(model, part, false);
+                if (asset.Definition.Id == BuiltInCrafting.Bench)
+                {
+                    var hitbox = MeshBounds(visuals, part);
+                    BuildCraftingInteraction(stock, part, hitbox);
+                    craftingBounds = hitbox;
+                }
+            }
+            else
+            {
+                settings.size = UnityModels.Vector(asset.Definition.Size);
+                settings.thumbnailRotation = Quaternion.identity;
+                footprint = BoundsFor(asset.Geometry.Boxes);
+                visuals = Child(part, "Visuals");
+                visuals.AddComponent<DefaultShipPartVisuals>();
+                _models!.Instantiate(asset.Model!.Asset, visuals.transform, asset.Geometry.ModelOffset);
+            }
+            var partBounds = settings.part.AddComponent<ShipPartBounds>();
+            partBounds.center = footprint.center;
+            partBounds.bounds = footprint.size;
             foreach (var renderer in visuals.GetComponentsInChildren<Renderer>())
             {
                 renderer.forceRenderingOff = true;
             }
 
-            BuildSockets(settings.part.transform, asset.Geometry, definition);
-            BuildInteraction(asset, settings.part.transform, bounds);
-
-            Texture2D? icon = null;
-            if (asset.Icon != null)
+            BuildSockets(part, asset.Geometry, asset.Definition);
+            if (craftingBounds == null)
             {
-                icon = UnityModels.ReadTexture(asset.Icon, definition.Id + " icon", linear: false);
-                _owned.Add(icon);
+                BuildInteraction(asset, part, footprint);
             }
-            return new NativePart(asset, settings, technologies, icon);
+            return craftingBounds;
+        }
+
+        private (PartSettings Settings, GameObject Visual) LoadNativeVisual(ushort partId)
+        {
+            var settings = UnityEngine.Resources.FindObjectsOfTypeAll<PartSettings>().FirstOrDefault(candidate =>
+                candidate != null && candidate.id == partId && candidate.part != null);
+            var visual = settings?.part.GetComponentInChildren<DefaultShipPartVisuals>(includeInactive: true);
+            if (visual != null && visual.GetComponentsInChildren<Component>(includeInactive: true).All(component =>
+                    component is Transform or MeshFilter or MeshRenderer or DefaultShipPartVisuals) &&
+                visual.GetComponentsInChildren<MeshFilter>().Any(filter => filter.sharedMesh != null))
+            {
+                return (settings!, visual.gameObject);
+            }
+
+            throw new InvalidDataException($"Native part {partId} has no supported visual prefab in this StellarDrive installation.");
         }
 
         private void BuildInteraction(PartAsset asset, Transform part, Bounds bounds)
         {
-            var panel = asset.Model.Asset.FindUniqueNode("Interaction_Panel");
+            var panel = asset.Model?.Asset.FindUniqueNode("Interaction_Panel");
             var root = part.GetComponentInChildren<DefaultShipPartInteractions>() ??
                 Child(part, "Interactions").AddComponent<DefaultShipPartInteractions>();
             var target = Child(root.transform, "Part interaction");
@@ -91,12 +143,13 @@ namespace StellarWorks.Game.Internal
                 }
                 else
                 {
+                    var panelHeight = bounds.min.y + bounds.size.y * .68f;
                     target.transform.localPosition = panel == null
-                        ? new Vector3(bounds.center.x, bounds.min.y + bounds.size.y * .68f, bounds.max.z + .07f)
+                        ? new Vector3(bounds.center.x, panelHeight, bounds.max.z + .07f)
                         : UnityModels.Vector(System.Numerics.Vector3.Transform(System.Numerics.Vector3.Zero,
                             panel.PartTransform * asset.Geometry.ModelOffset));
                     var sphere = target.AddComponent<SphereCollider>();
-                    sphere.radius = .22f;
+                    sphere.radius = PartInteraction.Radius;
                     sphere.isTrigger = true;
                 }
                 if (asset.Definition.HasNativeStorage)
@@ -119,6 +172,43 @@ namespace StellarWorks.Game.Internal
             }
         }
 
+        private static void BuildCraftingInteraction(PartSettings source, Transform part, Bounds bounds)
+        {
+            var stock = source.part.GetComponentInChildren<DefaultShipPartInteractions>(includeInactive: true) ??
+                throw new InvalidDataException("The native research table has no interaction prefab.");
+            var interactions = Object.Instantiate(stock, part, false);
+            interactions.name = stock.name;
+            var target = interactions.GetComponentInChildren<NativePartInteraction>(includeInactive: true);
+            if (target == null || !target.TryGetComponent<BoxCollider>(out var box) ||
+                target.Interactions.All(action => action.type != InteractionType.Interact))
+            {
+                throw new InvalidDataException("The native research table has no supported interaction target.");
+            }
+
+            interactions.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+            interactions.transform.localScale = Vector3.one;
+            target.transform.SetParent(interactions.transform, false);
+            target.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+            target.transform.localScale = Vector3.one;
+            box.center = bounds.center;
+            box.size = bounds.size;
+            box.isTrigger = true;
+            PatchTargets.Field(typeof(NativePartInteraction), "detectionDistance", typeof(float)).SetValue(target, PartInteraction.Reach);
+        }
+
+        private static Bounds MeshBounds(GameObject visuals, Transform part)
+        {
+            Bounds? bounds = null;
+            foreach (var filter in visuals.GetComponentsInChildren<MeshFilter>())
+            {
+                if (filter.sharedMesh is { } mesh && filter.GetComponent<MeshRenderer>() is { enabled: true })
+                {
+                    bounds = IncludeBounds(bounds, mesh.bounds, part.worldToLocalMatrix * filter.transform.localToWorldMatrix);
+                }
+            }
+            return bounds ?? throw new InvalidDataException("The crafting bench has no rendered meshes for its interaction collider.");
+        }
+
         internal static Transform BuildColliders(NativePart part, Transform parent, PhysicsMaterial material)
         {
             var root = Child(parent, part.Definition.Id + " collision");
@@ -139,26 +229,28 @@ namespace StellarWorks.Game.Internal
 
         private static Bounds BoundsFor(IEnumerable<PartBox> shapes)
         {
-            var low = Vector3.one * float.PositiveInfinity;
-            var high = Vector3.one * float.NegativeInfinity;
+            Bounds? bounds = null;
             foreach (var shape in shapes)
             {
-                var center = UnityModels.Vector(shape.Center);
-                var rotation = UnityModels.Rotation(shape.Rotation);
-                var half = UnityModels.Vector(shape.Size) * .5f;
-                for (var index = 0; index < 8; index++)
-                {
-                    var corner = new Vector3((index & 1) != 0 ? half.x : -half.x,
-                        (index & 2) != 0 ? half.y : -half.y, (index & 4) != 0 ? half.z : -half.z);
-                    var position = center + rotation * corner;
-                    low = Vector3.Min(low, position);
-                    high = Vector3.Max(high, position);
-                }
+                var toPart = Matrix4x4.TRS(UnityModels.Vector(shape.Center), UnityModels.Rotation(shape.Rotation), Vector3.one);
+                bounds = IncludeBounds(bounds, new Bounds(Vector3.zero, UnityModels.Vector(shape.Size)), toPart);
             }
+            return bounds ?? throw new InvalidDataException("A file-backed part requires at least one collider.");
+        }
 
-            var bounds = new Bounds();
-            bounds.SetMinMax(low, high);
-            return bounds;
+        private static Bounds IncludeBounds(Bounds? combined, Bounds box, Matrix4x4 toPart)
+        {
+            var min = box.min;
+            var max = box.max;
+            var result = combined ?? new Bounds(toPart.MultiplyPoint3x4(min), Vector3.zero);
+            for (var corner = 0; corner < 8; corner++)
+            {
+                var x = (corner & 1) == 0 ? min.x : max.x;
+                var y = (corner & 2) == 0 ? min.y : max.y;
+                var z = (corner & 4) == 0 ? min.z : max.z;
+                result.Encapsulate(toPart.MultiplyPoint3x4(new Vector3(x, y, z)));
+            }
+            return result;
         }
 
         private static GameObject Child(Transform parent, string name)

@@ -94,8 +94,9 @@ namespace StellarWorks.Game.Internal.UI
                     attachment.Root = root.gameObject;
                     var view = root.gameObject.AddComponent<ResearchTreeView>();
                     attachment.View = view;
-                    view.Initialize(__instance, game.Definitions, ____researchProvider, ___info,
-                        (TMP_Text)_title.GetValue(___info)!, ___colorPalette.uiLineColor,
+                    var style = new ResearchTreeStyle((TMP_Text)_title.GetValue(___info)!, ___colorPalette,
+                        ___menuObject, (Button)_purchase.GetValue(___info)!);
+                    view.Initialize(__instance, game.Definitions, ____researchProvider, ___info, style,
                         Sessions.GetValue(world, _ => new ResearchTreeSession()));
                     view.Refresh();
 

@@ -12,13 +12,14 @@ namespace StellarWorks.Game.Internal.UI
 
     internal sealed class ResearchInspector
     {
+        internal const string RecipeUnlockHeading = "Unlocks crafting recipes";
         private const float NativeScale = 1f / 3f;
         private readonly ResearchTreeStyle _style;
         private readonly Action<ContentId> _navigate;
-        private readonly TMP_Text _empty, _name, _source, _description, _status;
+        private readonly TMP_Text _empty, _name, _source, _description, _status, _recipeNames;
         private readonly RawImage _icon;
         private readonly ResearchMarkGraphic _symbol;
-        private readonly RectTransform _requirements, _nativeRows, _viewport;
+        private readonly RectTransform _requirements, _recipeUnlocks, _nativeRows, _viewport;
         private readonly LayoutElement _nativeRowSize;
         private readonly ScrollRect _scroll;
         private readonly ResearchInspectorControls _controls;
@@ -31,8 +32,8 @@ namespace StellarWorks.Game.Internal.UI
             Action<ContentId> navigate, UnityAction purchase)
         {
             (_style, _navigate) = (style, navigate);
-            panel.gameObject.AddComponent<Image>().color = ResearchTreeStyle.Panel;
-            _empty = style.Label("Inspector prompt", panel, "Select a technology", 18, ResearchTreeStyle.Muted);
+            panel.gameObject.AddComponent<Image>().color = style.Background;
+            _empty = style.Label("Inspector prompt", panel, "Select a technology", 18, style.Muted);
             _empty.alignment = TextAlignmentOptions.Center;
             ResearchTreeStyle.Fill(_empty.rectTransform, 16, 16, 16, 16);
 
@@ -46,7 +47,14 @@ namespace StellarWorks.Game.Internal.UI
             wrapper.GetComponent<Image>().enabled = false;
             foreach (Transform child in wrapper)
             {
-                if (child != _controls.Rows && child != _controls.Purchase.transform)
+                if (child is RectTransform corner && child.name is "BorderUpperLeft" or "BorderLowerRight" &&
+                    child.TryGetComponent<Image>(out var trim))
+                {
+                    corner.sizeDelta *= NativeScale;
+                    corner.anchoredPosition *= NativeScale;
+                    trim.raycastTarget = false;
+                }
+                else if (child != _controls.Rows && child != _controls.Purchase.transform)
                 {
                     child.gameObject.SetActive(false);
                 }
@@ -63,7 +71,7 @@ namespace StellarWorks.Game.Internal.UI
             var header = OptionsLayout.Row("Technology summary", content, 12);
             header.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.UpperLeft;
             var tile = OptionsLayout.Rect("Technology illustration", header);
-            tile.gameObject.AddComponent<Image>().color = ResearchTreeStyle.Surface;
+            tile.gameObject.AddComponent<Image>().color = style.Surface;
             OptionsLayout.Size(tile, 53, 53).minWidth = 53;
             var pictureFrame = OptionsLayout.Rect("Icon frame", tile);
             ResearchTreeStyle.Fill(pictureFrame, 5, 5, 5, 5);
@@ -82,16 +90,22 @@ namespace StellarWorks.Game.Internal.UI
             var labelSize = OptionsLayout.Size(labels);
             labelSize.minWidth = 0;
             labelSize.flexibleWidth = 1;
-            _name = style.Label("Technology name", labels, "", 21, ResearchTreeStyle.Foreground, bold: true);
+            _name = style.Label("Technology name", labels, "", 21, style.Accent, bold: true);
             ResearchTreeStyle.Wrap(_name);
-            _source = style.Label("Mod display name", labels, "", 13, ResearchTreeStyle.Muted);
+            _source = style.Label("Mod display name", labels, "", 13, style.Muted);
             ResearchTreeStyle.Wrap(_source);
             _status = style.Label("Research status", labels, "", 13, style.Accent, bold: true);
-            _description = style.Label("Description", content, "", 15, ResearchTreeStyle.Foreground);
+            _description = style.Label("Description", content, "", 15, style.Foreground);
             ResearchTreeStyle.Wrap(_description);
             _requirements = OptionsLayout.Rect("Prerequisites", content);
             OptionsLayout.Column(_requirements, 5);
-            style.Label("Prerequisite heading", _requirements, "Requires", 15, ResearchTreeStyle.Foreground, bold: true);
+            style.Label("Prerequisite heading", _requirements, "Requires", 15, style.Foreground, bold: true);
+
+            _recipeUnlocks = OptionsLayout.Rect("Recipe unlocks", content);
+            OptionsLayout.Column(_recipeUnlocks, 4);
+            style.Label("Recipe unlock heading", _recipeUnlocks, RecipeUnlockHeading, 15, style.Foreground, bold: true);
+            _recipeNames = style.Label("Recipe names", _recipeUnlocks, "", 15, style.Foreground);
+            ResearchTreeStyle.Wrap(_recipeNames);
 
             _nativeRows = OptionsLayout.Rect("Native unlocks and costs", content);
             _nativeRowSize = OptionsLayout.Size(_nativeRows, height: 0);
@@ -123,8 +137,9 @@ namespace StellarWorks.Game.Internal.UI
             _empty.gameObject.SetActive(true);
         }
 
-        internal void Show(ResearchTechnology technology, Texture2D? icon, IReadOnlyDictionary<ContentId, ResearchTechnology> technologies,
-            Func<ushort, bool> isResearched, Func<ushort, ContentId> identity)
+        internal void Show(ResearchTechnology technology, Texture2D? icon,
+            IReadOnlyDictionary<ContentId, ResearchTechnology> technologies,
+            Func<ushort, bool> isResearched, Func<ushort, ContentId> identity, IReadOnlyList<string> recipeUnlocks)
         {
             _resetScroll |= _selected != technology.Id;
             _selected = technology.Id;
@@ -133,9 +148,16 @@ namespace StellarWorks.Game.Internal.UI
             _source.text = technology.ModDisplayName ?? "";
             _source.gameObject.SetActive(!string.IsNullOrWhiteSpace(technology.ModDisplayName));
             _status.text = technology.StateLabel;
-            _status.color = technology.State == ResearchNodeState.Researched ? ResearchTreeStyle.Completed : _style.Accent;
+            _status.color = technology.State switch
+            {
+                ResearchNodeState.Researched => _style.Completed,
+                ResearchNodeState.Locked => _style.Muted,
+                _ => Color.Lerp(_style.Accent, _style.Foreground, .25f)
+            };
             _description.text = technology.Description;
             _description.gameObject.SetActive(technology.Description.Length != 0);
+            _recipeNames.text = string.Join("\n", recipeUnlocks);
+            _recipeUnlocks.gameObject.SetActive(recipeUnlocks.Count != 0);
             _icon.texture = icon;
             _icon.gameObject.SetActive(icon != null);
             if (icon != null)
@@ -166,14 +188,14 @@ namespace StellarWorks.Game.Internal.UI
                 if (completed)
                 {
                     var outline = button.gameObject.AddComponent<Outline>();
-                    outline.effectColor = ResearchTreeStyle.Completed;
+                    outline.effectColor = _style.Completed;
                     outline.effectDistance = Vector2.one;
 
                     var checkmark = OptionsLayout.Rect("Researched checkmark", button.transform);
                     ResearchTreeStyle.Pin(checkmark, new Vector2(1, .5f), new Vector2(13, 13), new Vector2(-9, 0));
                     var mark = checkmark.gameObject.AddComponent<ResearchMarkGraphic>();
                     mark.raycastTarget = false;
-                    mark.Show(ResearchMark.Check, ResearchTreeStyle.Completed);
+                    mark.Show(ResearchMark.Check, _style.Completed);
                     ResearchTreeStyle.Fill(label.rectTransform, left: 7, right: 29);
                 }
                 OptionsLayout.Size(button, height: 32);
@@ -223,20 +245,20 @@ namespace StellarWorks.Game.Internal.UI
             }
         }
 
-        private static Scrollbar CreateScrollbar(RectTransform wrapper)
+        private Scrollbar CreateScrollbar(RectTransform wrapper)
         {
             var track = OptionsLayout.Rect("Inspector scrollbar", wrapper);
             track.anchorMin = new Vector2(1, 0);
             track.anchorMax = Vector2.one;
             track.offsetMin = new Vector2(-10, 62);
             track.offsetMax = new Vector2(-4, -15);
-            track.gameObject.AddComponent<Image>().color = ResearchTreeStyle.Background;
+            track.gameObject.AddComponent<Image>().color = _style.Background;
             var area = OptionsLayout.Rect("Sliding area", track);
             ResearchTreeStyle.Fill(area);
             var thumb = OptionsLayout.Rect("Handle", area);
             ResearchTreeStyle.Fill(thumb);
             var image = thumb.gameObject.AddComponent<Image>();
-            image.color = ResearchTreeStyle.Border;
+            image.color = _style.Accent;
             var scrollbar = track.gameObject.AddComponent<Scrollbar>();
             scrollbar.direction = Scrollbar.Direction.BottomToTop;
             scrollbar.targetGraphic = image;

@@ -37,7 +37,9 @@ namespace StellarWorks.Content
             TryNumber(kind, id, out var number) ? number : throw new InvalidDataException($"Missing {kind} mapping for '{id}'.");
 
         internal bool TryNumber(RegistryKind kind, ContentId id, out uint number) =>
-            _numbers.TryGetValue((kind, id), out number) || ContentRegistry.TryNative(id, Limit(kind), out number);
+            _numbers.TryGetValue((kind, id), out number) || (kind == RegistryKind.Item
+                ? ContentRegistry.TryNativeItem(id, out number)
+                : ContentRegistry.TryNative(id, Limit(kind), out number));
 
         internal ContentId Identity(RegistryKind kind, uint number) =>
             TryIdentity(kind, number, out var id) ? id :

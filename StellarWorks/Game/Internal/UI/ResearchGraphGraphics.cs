@@ -15,17 +15,21 @@ namespace StellarWorks.Game.Internal.UI
         private Vector2 _center;
         private float _zoom = 1;
         private ContentId? _selection;
-        private Color _accent;
+        private ResearchTreeStyle? _style;
 
-        internal void Show(Vector2 center, float zoom, ContentId? selection, Color accent)
+        internal void Show(Vector2 center, float zoom, ContentId? selection, ResearchTreeStyle style)
         {
-            (_center, _zoom, _selection, _accent) = (center, zoom, selection, accent);
+            (_center, _zoom, _selection, _style) = (center, zoom, selection, style);
             SetVerticesDirty();
         }
 
         protected override void OnPopulateMesh(VertexHelper mesh)
         {
             mesh.Clear();
+            if (_style is not { } style)
+            {
+                return;
+            }
             var rect = rectTransform.rect;
             DrawLinks(highlight: false);
             if (_selection.HasValue)
@@ -35,11 +39,11 @@ namespace StellarWorks.Game.Internal.UI
 
             void DrawLinks(bool highlight)
             {
-                var thickness = highlight ? Mathf.Clamp(2.5f * _zoom, 1, 2.7f) : Mathf.Clamp(1.45f * _zoom, .6f, 1.65f);
-                var tint = highlight ? _accent : _selection.HasValue ? ResearchTreeStyle.Border : new Color32(88, 131, 153, 255);
+                var thickness = highlight ? Mathf.Clamp(1.9f * _zoom, .9f, 2.1f) : Mathf.Clamp(1.3f * _zoom, .6f, 1.5f);
+                var tint = ResearchTreeStyle.Opacity(style.Foreground, highlight ? .94f : _selection.HasValue ? .38f : .54f);
                 if (_zoom < .4f && !highlight)
                 {
-                    tint = Color.Lerp(ResearchTreeStyle.Background, tint, .6f);
+                    tint.a *= .65f;
                 }
                 foreach (var segment in Segments)
                 {
@@ -58,7 +62,7 @@ namespace StellarWorks.Game.Internal.UI
                     ResearchStrokes.Line(mesh, start, end, thickness, tint);
                     if (segment.Arrow && _zoom >= .4f)
                     {
-                        var size = Mathf.Clamp(8 * _zoom, 3, 10);
+                        var size = Mathf.Clamp(6 * _zoom, 3, 8);
                         ResearchStrokes.Triangle(mesh, end, end + new Vector2(-size, size * .5f),
                             end + new Vector2(-size, -size * .5f), tint);
                     }
@@ -72,6 +76,8 @@ namespace StellarWorks.Game.Internal.UI
     internal sealed class ResearchGraphCard : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, ISelectHandler, IDeselectHandler
     {
         private Image _border = null!, _face = null!;
+        private Image? _nativeContour;
+        private Sprite? _nativeFill;
         private Button _button = null!;
         private RawImage _icon = null!;
         private AspectRatioFitter _iconAspect = null!;
@@ -84,14 +90,16 @@ namespace StellarWorks.Game.Internal.UI
         private ResearchNodeState _state;
         private Action<ContentId> _enter = null!, _leave = null!;
         private bool _showDetails = true;
+        private bool HasCustomBorder => _nodeStyle?.BorderWidth != null || _nodeStyle?.BorderColorRgb != null;
 
         internal void Initialize(ResearchTreeStyle style, Action<ContentId> select, Action<ContentId> enter, Action<ContentId> leave)
         {
             (_style, _enter, _leave) = (style, enter, leave);
             _border = gameObject.AddComponent<Image>();
             var face = OptionsLayout.Rect("Face", transform);
-            _face = face.gameObject.AddComponent<Image>();
+            (_face, _nativeContour) = style.ControlImage(face);
             _face.raycastTarget = false;
+            _nativeFill = _face.sprite;
             _button = gameObject.AddComponent<Button>();
             _button.targetGraphic = _face;
             _button.colors = ResearchTreeStyle.ControlColors();
@@ -109,15 +117,14 @@ namespace StellarWorks.Game.Internal.UI
             fallback.sizeDelta = new Vector2(28, 28);
             _fallback = fallback.gameObject.AddComponent<ResearchMarkGraphic>();
             _fallback.raycastTarget = false;
-            _fallback.Show(ResearchMark.Technology, style.Accent);
 
-            _unknown = style.Label("Undiscovered", face, "?", 23, ResearchTreeStyle.Muted, bold: true);
+            _unknown = style.Label("Undiscovered", face, "?", 23, ResearchTreeStyle.Opacity(style.Foreground, .61f));
             ResearchTreeStyle.Fill(_unknown.rectTransform);
             _unknown.alignment = TextAlignmentOptions.Center;
 
             var badge = OptionsLayout.Rect("Research state", face);
             ResearchTreeStyle.Pin(badge, Vector2.one, new Vector2(16, 16), new Vector2(4, 4));
-            badge.gameObject.AddComponent<Image>().color = ResearchTreeStyle.Background;
+            badge.gameObject.AddComponent<Image>().color = style.Background;
             badge.GetComponent<Image>().raycastTarget = false;
             var status = OptionsLayout.Rect("State symbol", badge);
             ResearchTreeStyle.Fill(status, 3, 3, 3, 3);
@@ -131,8 +138,15 @@ namespace StellarWorks.Game.Internal.UI
             _state = technology.State;
             var revealed = _state != ResearchNodeState.Unknown;
             _nodeStyle = technology.NodeStyle;
-            var borderWidth = _nodeStyle?.BorderWidth ?? 2;
+            var nativeBorder = _nativeContour != null && !HasCustomBorder;
+            var borderWidth = nativeBorder ? 0 : _nodeStyle?.BorderWidth ?? 2;
             ResearchTreeStyle.Fill(_face.rectTransform, borderWidth, borderWidth, borderWidth, borderWidth);
+            _face.sprite = nativeBorder ? _nativeFill : null;
+            _face.type = _face.sprite != null ? Image.Type.Sliced : Image.Type.Simple;
+            if (_nativeContour != null)
+            {
+                _nativeContour.enabled = nativeBorder;
+            }
             name = revealed ? technology.Name : "Undiscovered technology";
             _button.interactable = revealed;
             _icon.texture = icon;
@@ -142,9 +156,9 @@ namespace StellarWorks.Game.Internal.UI
             }
             var (mark, color) = _state switch
             {
-                ResearchNodeState.Researched => (ResearchMark.Check, ResearchTreeStyle.Completed),
+                ResearchNodeState.Researched => (ResearchMark.Check, _style.Completed),
                 ResearchNodeState.Available => (ResearchMark.Ready, _style.Accent),
-                _ => (ResearchMark.Lock, ResearchTreeStyle.Muted)
+                _ => (ResearchMark.Lock, _style.Muted)
             };
             _status.Show(mark, color);
             UpdateArtwork();
@@ -173,7 +187,8 @@ namespace StellarWorks.Game.Internal.UI
 
         internal void SetSelected(bool selected)
         {
-            var customBorder = _nodeStyle?.BorderWidth != null || _nodeStyle?.BorderColorRgb != null;
+            _fallback.Show(ResearchMark.Technology, selected ? _style.Foreground : _style.Accent);
+            var customBorder = HasCustomBorder;
             if (selected && customBorder && _selectionOutline == null)
             {
                 _selectionOutline = gameObject.AddComponent<Outline>();
@@ -185,16 +200,56 @@ namespace StellarWorks.Game.Internal.UI
                 _selectionOutline.enabled = selected && customBorder;
             }
 
+            if (_nativeContour is { enabled: true } contour)
+            {
+                ApplyNativeStyle(selected, contour);
+                return;
+            }
+
+            ApplyBorderStyle(selected, customBorder);
+        }
+
+        private void ApplyNativeStyle(bool selected, Image contour)
+        {
+            var unknown = _state == ResearchNodeState.Unknown;
+            var tint = _state switch
+            {
+                ResearchNodeState.Researched => _style.CompletedBackground,
+                ResearchNodeState.Available => _style.Accent,
+                ResearchNodeState.Locked => _style.UnavailableBackground,
+                _ => _style.Foreground
+            };
+            _border.color = Color.clear;
+            contour.color = unknown ? ResearchTreeStyle.Opacity(tint, .24f) : tint;
+
+            var colors = ResearchTreeStyle.ControlColors();
+            if (_nodeStyle?.BackgroundColorRgb is { } customFill)
+            {
+                _face.color = Rgb(customFill);
+            }
+            else
+            {
+                _face.color = unknown ? ResearchTreeStyle.Opacity(tint, .10f) : tint;
+                colors.normalColor = ResearchTreeStyle.Opacity(Color.white, selected ? 1 : .25f);
+                colors.highlightedColor = colors.selectedColor = ResearchTreeStyle.Opacity(Color.white, selected ? 1 : .50f);
+                colors.pressedColor = Color.white;
+            }
+            _button.colors = colors;
+        }
+
+        private void ApplyBorderStyle(bool selected, bool customBorder)
+        {
+            _button.colors = ResearchTreeStyle.ControlColors();
             var stateBorder = _state == ResearchNodeState.Researched
-                ? Color.Lerp(ResearchTreeStyle.Border, ResearchTreeStyle.Completed, .62f) : ResearchTreeStyle.Border;
+                ? Color.Lerp(_style.Border, _style.Completed, .62f) : _style.Border;
             _border.color = _nodeStyle?.BorderColorRgb is { } border ? Rgb(border)
                 : selected && !customBorder ? _style.Accent : stateBorder;
             _face.color = _nodeStyle?.BackgroundColorRgb is { } background ? Rgb(background)
-                : selected ? new Color32(42, 72, 91, 255)
-                : _state == ResearchNodeState.Unknown ? ResearchTreeStyle.Panel : ResearchTreeStyle.Surface;
-
-            static Color Rgb(uint rgb) => new Color32((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb, 255);
+                : selected ? Color.Lerp(_style.Surface, _style.Selected, .65f)
+                : _state == ResearchNodeState.Unknown ? _style.Panel : _style.Surface;
         }
+
+        private static Color Rgb(uint rgb) => new Color32((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb, 255);
 
         public void OnPointerEnter(PointerEventData data) => _enter(_id);
         public void OnPointerExit(PointerEventData data) => _leave(_id);

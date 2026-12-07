@@ -64,27 +64,31 @@ namespace StellarWorks.Game.Internal.UI
         internal ResearchInfo NativeInfo => _inspector.Native;
 
         internal void Initialize(ResearchCanvas canvas, NativeContent content, IResearchProvider provider,
-            ResearchInfo template, TMP_Text font, Color accent, ResearchTreeSession session)
+            ResearchInfo template, ResearchTreeStyle style, ResearchTreeSession session)
         {
             (_canvas, _content, _provider, _session) = (canvas, content, provider, session);
+            _style = style;
             _root = (RectTransform)transform;
             _root.anchorMin = _root.anchorMax = _root.pivot = new Vector2(.5f, .5f);
-            _root.gameObject.AddComponent<Image>().color = ResearchTreeStyle.Background;
-            _style = new ResearchTreeStyle(font, accent);
+            _root.gameObject.AddComponent<Image>().color = Color.clear;
 
             var body = OptionsLayout.Rect("Research workspace", _root);
-            ResearchTreeStyle.Fill(body, 10, 10, 10, 55);
+            ResearchTreeStyle.Fill(body, 16, 30, 16, 66);
             _graph = OptionsLayout.Rect("Graph area", body);
+            var graphBackground = _graph.gameObject.AddComponent<Image>();
+            graphBackground.color = _style.Background;
+            graphBackground.raycastTarget = false;
             _aside = OptionsLayout.Rect("Technology inspector", body);
             _aside.anchorMin = new Vector2(1, 0);
             _aside.anchorMax = Vector2.one;
             _aside.pivot = new Vector2(1, .5f);
             _aside.anchoredPosition = Vector2.zero;
             var viewport = OptionsLayout.Rect("Research graph viewport", _graph);
-            ResearchTreeStyle.Fill(viewport);
+            ResearchTreeStyle.Fill(viewport, 8, 8, 8, 8);
             _view = viewport.gameObject.AddComponent<ResearchGraphViewport>();
             _view.Initialize(_style, id => Select(id, center: false), GraphIcon);
-            _message = _style.Label("Empty graph", _graph, "No visible technologies", 18, ResearchTreeStyle.Muted);
+            _style.AddFrame(_graph);
+            _message = _style.Label("Empty graph", _graph, "No visible technologies", 18, _style.Muted);
             _message.alignment = TextAlignmentOptions.Center;
             ResearchTreeStyle.Fill(_message.rectTransform);
 
@@ -181,7 +185,8 @@ namespace StellarWorks.Game.Internal.UI
             }
             _selected = id;
             _view.MarkSelection(id);
-            _inspector.Show(technology, GraphIcon(technology), _technologies, _provider.IsResearched, _content.ResearchIdentity);
+            _inspector.Show(technology, GraphIcon(technology), _technologies, _provider.IsResearched, _content.ResearchIdentity,
+                _content.RecipeUnlockNames(technology.Definition));
         }
 
         private void Select(ContentId id, bool center)
@@ -321,16 +326,25 @@ namespace StellarWorks.Game.Internal.UI
             var header = OptionsLayout.Rect("Research toolbar", _root);
             header.anchorMin = new Vector2(0, 1);
             header.anchorMax = header.pivot = Vector2.one;
-            header.sizeDelta = new Vector2(0, 47);
-            header.gameObject.AddComponent<Image>().color = ResearchTreeStyle.Panel;
-            var title = _style.Label("Research", header, "Research", 24, ResearchTreeStyle.Foreground, bold: true);
-            ResearchTreeStyle.Pin(title.rectTransform, new Vector2(0, .5f), new Vector2(195, 36), new Vector2(21, 0));
+            header.offsetMin = new Vector2(16, -57);
+            header.offsetMax = new Vector2(-16, -12);
+            header.gameObject.AddComponent<Image>().color = _style.Panel;
+            var divider = OptionsLayout.Rect("Toolbar divider", header);
+            divider.anchorMin = Vector2.zero;
+            divider.anchorMax = new Vector2(1, 0);
+            divider.offsetMin = Vector2.zero;
+            divider.offsetMax = new Vector2(0, 1.5f);
+            var rule = divider.gameObject.AddComponent<Image>();
+            rule.color = _style.Accent;
+            rule.raycastTarget = false;
+            var title = _style.Label("Research", header, "Research", 24, _style.Foreground, bold: true);
+            ResearchTreeStyle.Pin(title.rectTransform, new Vector2(0, .5f), new Vector2(195, 36), new Vector2(8, 0));
 
             var activator = _canvas.GetComponentInParent<GenericPartOpenableMenuActivator>();
             if (activator != null)
             {
                 var close = _style.Button("Close research", header, "Close", activator.Close);
-                ResearchTreeStyle.Pin((RectTransform)close.transform, new Vector2(1, .5f), new Vector2(63, 32), new Vector2(-12, 0));
+                ResearchTreeStyle.Pin((RectTransform)close.transform, new Vector2(1, .5f), new Vector2(63, 32), new Vector2(-7, 0));
             }
             CreateSearchControls(header, activator);
         }
@@ -347,9 +361,9 @@ namespace StellarWorks.Game.Internal.UI
             var size = canvasSize / scale;
             _root.sizeDelta = size;
             _root.localScale = new Vector3(scale, scale, 1);
-            var asideWidth = Mathf.Clamp(size.x * .245f, 228, 350);
+            var asideWidth = Mathf.Clamp(size.x * .25f, 228, 356);
             _aside.sizeDelta = new Vector2(asideWidth, 0);
-            ResearchTreeStyle.Fill(_graph, right: asideWidth + 8);
+            ResearchTreeStyle.Fill(_graph, right: asideWidth + 16);
             _view.Resize();
         }
 

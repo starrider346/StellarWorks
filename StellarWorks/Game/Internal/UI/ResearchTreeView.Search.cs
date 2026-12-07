@@ -19,15 +19,14 @@ namespace StellarWorks.Game.Internal.UI
         private void CreateSearchControls(RectTransform header, GenericPartOpenableMenuActivator? activator)
         {
             var search = OptionsLayout.Rect("Find research", header);
-            ResearchTreeStyle.Pin(search, new Vector2(1, .5f), new Vector2(310, 32), new Vector2(activator == null ? -12 : -83, 0));
-            var plate = search.gameObject.AddComponent<Image>();
-            plate.color = ResearchTreeStyle.Surface;
+            ResearchTreeStyle.Pin(search, new Vector2(1, .5f), new Vector2(310, 32), new Vector2(activator == null ? -7 : -78, 0));
+            var (plate, _) = _style.ControlImage(search);
             var textViewport = OptionsLayout.Rect("Search input viewport", search);
             ResearchTreeStyle.Fill(textViewport, 11, 0, 11, 0);
             textViewport.gameObject.AddComponent<RectMask2D>();
-            var text = _style.Label("Query", textViewport, "", 15, ResearchTreeStyle.Foreground);
+            var text = _style.Label("Query", textViewport, "", 15, _style.Foreground);
             text.overflowMode = TextOverflowModes.Overflow;
-            var placeholder = _style.Label("Hint", textViewport, "Find technology or mod", 15, ResearchTreeStyle.Muted);
+            var placeholder = _style.Label("Hint", textViewport, "Find technology or mod", 15, _style.Muted);
             ResearchTreeStyle.Fill(text.rectTransform);
             ResearchTreeStyle.Fill(placeholder.rectTransform);
             _search = search.gameObject.AddComponent<TMP_InputField>();
@@ -48,7 +47,7 @@ namespace StellarWorks.Game.Internal.UI
             _results.pivot = new Vector2(.5f, 1);
             _results.anchoredPosition = new Vector2(0, -5);
             _results.sizeDelta = Vector2.zero;
-            _results.gameObject.AddComponent<Image>().color = ResearchTreeStyle.Panel;
+            _results.gameObject.AddComponent<Image>().color = _style.Panel;
             _results.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
             OptionsLayout.Column(_results, 3, new RectOffset(5, 5, 5, 5));
             for (var index = 0; index < SearchLimit; index++)
@@ -60,7 +59,7 @@ namespace StellarWorks.Game.Internal.UI
                 label.alignment = TextAlignmentOptions.MidlineLeft;
                 _searchRows.Add((result, label));
             }
-            _searchMessage = _style.Label("Search status", _results, "", 13, ResearchTreeStyle.Muted);
+            _searchMessage = _style.Label("Search status", _results, "", 13, _style.Muted);
         }
 
         private void UpdateSearch(string text)

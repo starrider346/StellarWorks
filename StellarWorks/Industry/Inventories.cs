@@ -1,4 +1,5 @@
 using StellarWorks.API;
+using StellarWorks.Content;
 using StellarWorks.Gameplay;
 
 namespace StellarWorks.Industry
@@ -103,6 +104,30 @@ namespace StellarWorks.Industry
         public InventoryResult TryAdd(ContentId item, int quantity, bool allowPartial = false) => Mutate(item, quantity, true, allowPartial);
         public InventoryResult TryRemove(ContentId item, int quantity, bool allowPartial = false) => Mutate(item, quantity, false, allowPartial);
 
+        protected InventoryFailure TryExchange(RecipeDefinition recipe, Func<InventorySlot[], InventoryFailure> preflight)
+        {
+            World.CheckThread();
+            if (!CanMutate)
+            {
+                return InventoryFailure.Unavailable;
+            }
+            var before = Snapshot();
+            var failure = preflight(before);
+            if (failure != InventoryFailure.None)
+            {
+                return failure;
+            }
+
+            return Commit(before, () =>
+            {
+                foreach (var ingredient in recipe.Ingredients)
+                {
+                    Apply(ingredient.Item, -ingredient.Quantity);
+                }
+                Apply(recipe.OutputItem, recipe.OutputQuantity);
+            });
+        }
+
         private InventoryResult Mutate(ContentId item, int quantity, bool add, bool partial)
         {
             World.CheckThread();
@@ -124,18 +149,27 @@ namespace StellarWorks.Industry
             }
 
             var amount = Math.Min(quantity, available);
-            var before = Snapshot();
+            var committed = Commit(Snapshot(), () => Apply(item, add ? amount : -amount));
+            if (committed != InventoryFailure.None)
+            {
+                return new(quantity, 0, committed);
+            }
+            return new(quantity, amount, amount == quantity ? InventoryFailure.None : failure);
+        }
+
+        private InventoryFailure Commit(InventorySlot[] before, Action change)
+        {
             _busy = true;
             World.EnterPolicy();
             try
             {
-                Apply(item, add ? amount : -amount);
-                return new(quantity, amount, amount == quantity ? InventoryFailure.None : failure);
+                change();
+                return InventoryFailure.None;
             }
             catch (Exception error)
             {
                 Rollback(before, error);
-                return new(quantity, 0, InventoryFailure.MutationFailed);
+                return InventoryFailure.MutationFailed;
             }
             finally
             {

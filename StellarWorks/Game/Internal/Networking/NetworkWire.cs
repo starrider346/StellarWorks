@@ -10,7 +10,10 @@ using FishNet.Transporting;
 
 namespace StellarWorks.Game.Internal
 {
-    internal enum WireKind : byte { Manifest = 1, ManifestAck, PartObservation, PartState, ObservationsRevoked = 6 }
+    internal enum WireKind : byte
+    {
+        Manifest = 1, ManifestAck, PartObservation, PartState, ObservationsRevoked = 6, CraftRequest, CraftResult
+    }
 
     internal readonly record struct StellarWorksBroadcast(WireKind Kind, Guid Token, ReadOnlyMemory<byte> Body) : IBroadcast;
 
@@ -110,7 +113,7 @@ namespace StellarWorks.Game.Internal
             var wire = new ReadOnlyMemory<byte>(data.Array!, start, length);
             var kind = (WireKind)wire.Span[0];
             var token = new Guid(wire.Span.Slice(1, 16));
-            if (token == Guid.Empty || kind is < WireKind.Manifest or > WireKind.ObservationsRevoked || (byte)kind == 5)
+            if (token == Guid.Empty || kind is < WireKind.Manifest or > WireKind.CraftResult || (byte)kind == 5)
             {
                 bridge?.RejectFrame(manager, connection);
             }

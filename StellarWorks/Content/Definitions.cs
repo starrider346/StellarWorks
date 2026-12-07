@@ -24,6 +24,12 @@ namespace StellarWorks.Content
         public ComponentConfiguration Metadata { get; init; } = ComponentConfiguration.Empty;
     }
 
+    public sealed record RecipeDefinition(ContentId Id, string Name, ContentId OutputItem, int OutputQuantity = 1) : IContentDefinition
+    {
+        public string? NameKey { get; init; }
+        public IReadOnlyList<ItemCost> Ingredients { get; init; } = Array.Empty<ItemCost>();
+    }
+
     public sealed record CategoryDefinition(ContentId Id, string Name) : IContentDefinition
     {
         public int Order { get; init; }
@@ -57,6 +63,9 @@ namespace StellarWorks.Content
         public IReadOnlyList<ContentId> Prerequisites { get; init; } = Array.Empty<ContentId>();
         public IReadOnlyList<ItemCost> Costs { get; init; } = Array.Empty<ItemCost>();
         public IReadOnlyList<ContentId> UnlocksParts { get; init; } = Array.Empty<ContentId>();
+
+        /// <summary>Recipes that require this technology. A recipe listed by several technologies requires all of them.</summary>
+        public IReadOnlyList<ContentId> UnlocksRecipes { get; init; } = Array.Empty<ContentId>();
     }
 
 

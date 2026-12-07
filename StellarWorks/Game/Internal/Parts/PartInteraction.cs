@@ -1,6 +1,4 @@
-using global::Core.Services;
 using Players.Interface.Model;
-using Players.Services;
 using Ships.Interface.Model.Parts;
 using Ships.Interface.Model.State;
 using Ships.Interface.Settings;
@@ -14,6 +12,8 @@ namespace StellarWorks.Game.Internal
 {
     internal sealed class PartInteraction : MonoBehaviour, IContextAwarePart, IInteractableObject
     {
+        internal const float Reach = 2.5f;
+        internal const float Radius = .22f;
         private static readonly PartInteractionConfig[] Actions = { new() { type = InteractionType.Interact } };
         private IShipStateRead? _ship;
         private StatefulPart? _source;
@@ -31,7 +31,7 @@ namespace StellarWorks.Game.Internal
         }
 
         public bool IsActive => Resolve(GameBootstrap.Current?.World) != null;
-        public float DetectionDistance => 2.5f;
+        public float DetectionDistance => Reach;
         public IReadOnlyCollection<PartInteractionConfig> Interactions => Actions;
 
         public void SetContext(ShipPartContext context)
@@ -51,10 +51,7 @@ namespace StellarWorks.Game.Internal
                 return false;
             }
 
-            var local = ServiceLocator.GetService<PlayersClientTracker>()?.LocalPlayer;
-            var player = local == null ? null :
-                world.Authority ? world.FindPlayerByConnection(local.ConnectionId) : world.FindPlayer(local);
-            world.Gameplay.PartInteracted.Publish(new PartInteractedEvent(world.View, part, player));
+            world.Gameplay.PartInteracted.Publish(world.CreateInteractionEvent(part, out _));
             return true;
         }
 
@@ -63,14 +60,13 @@ namespace StellarWorks.Game.Internal
 
         private IPart? Resolve(NativeWorld? world)
         {
-            if (!isActiveAndEnabled || world is not { Gameplay.PartInteracted.Any: true } ||
+            if (!isActiveAndEnabled || world == null || !world.Gameplay.PartInteracted.Any ||
                 _settings == null || _source == null || _ship == null ||
                 !_ship.TryGetStatefulPart(_address.Part, out var current) || !ReferenceEquals(current, _source))
             {
                 return null;
             }
-            return world.FindLocalInteraction(_address, _settings) is { IsValid: true, Custom.IsActive: true } part
-                ? part : null;
+            return world.FindLocalInteraction(_address, _settings) is { IsValid: true, Custom.IsActive: true } part ? part : null;
         }
     }
 }

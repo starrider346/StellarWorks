@@ -25,6 +25,7 @@ namespace StellarWorks.API
             Content = new ContentRegistryView(registry, framework.Parts);
             Items = new(id, registry.Items, item => !item.Phase.HasValue);
             Fluids = new(id, registry.Items, item => item.Phase.HasValue);
+            Recipes = new(id, registry.Recipes);
             Research = new(id, registry.Research);
             BuildCategories = new(id, registry.BuildCategories);
             ResearchCategories = new(id, registry.ResearchCategories);
@@ -46,6 +47,22 @@ namespace StellarWorks.API
         public ContentRegistryView Content { get; }
         public ContentRegistration<ItemDefinition> Items { get; }
         public ContentRegistration<ItemDefinition> Fluids { get; }
+        /// <summary>Registers recipes for every crafting bench during mod initialization.</summary>
+        /// <remarks>
+        /// Use native or registered solid items and quantities from 1 to 255.
+        /// List a recipe ID in <see cref="ResearchDefinition.UnlocksRecipes"/> to make it require that technology.
+        /// </remarks>
+        /// <example>
+        /// <code>
+        /// var plate = new ContentId(mod.Id, "copper_plate");
+        /// mod.Items.Register(new ItemDefinition(plate, "Copper Plate"));
+        /// mod.Recipes.Register(new RecipeDefinition(plate, "Copper Plate", plate, 2)
+        /// {
+        ///     Ingredients = new[] { new ItemCost(Item.Native.Copper, 1) }
+        /// });
+        /// </code>
+        /// </example>
+        public ContentRegistration<RecipeDefinition> Recipes { get; }
         public ContentRegistration<ResearchDefinition> Research { get; }
         public ContentRegistration<CategoryDefinition> BuildCategories { get; }
         public ContentRegistration<CategoryDefinition> ResearchCategories { get; }

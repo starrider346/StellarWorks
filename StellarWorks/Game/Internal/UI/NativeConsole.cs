@@ -1,6 +1,5 @@
 using global::Core.Services;
 using Players.Interface.Model;
-using Players.LocalClient.Controls.Input;
 using Saving.Interface.Services;
 using StellarWorks.API;
 using StellarWorks.Core;
@@ -19,7 +18,7 @@ namespace StellarWorks.Game.Internal.UI
         private readonly Action<string> _log;
         private readonly ConsoleService _console;
         private readonly ModInputAction _toggle;
-        private readonly List<InputAction> _suspended = new();
+        private readonly MenuInputCapture _inputCapture = new();
         private readonly List<string> _history = new(CommandHistoryLimit);
         private ConsoleView? _view;
         private EventSystem? _eventSystem;
@@ -51,49 +50,39 @@ namespace StellarWorks.Game.Internal.UI
 
         internal KeyChord ToggleBinding => _toggle.Binding;
 
-        internal static void DescribeInput(PatchPlan plan)
+        internal bool PrepareForStateChange(PlayerInput player, PlayerStateChange change)
         {
-            plan.Add(PatchTargets.Method(typeof(PlayerInputSwitcher), nameof(PlayerInputSwitcher.OnPlayerStateChange),
-                typeof(void), typeof(PlayerStateChange)), typeof(NativeConsole), prefix: nameof(BeforePlayerStateChange),
-                finalizer: nameof(AfterPlayerStateChange));
-        }
-
-        private static void BeforePlayerStateChange(PlayerInputSwitcher __instance, PlayerStateChange __0, out NativeConsole? __state)
-        {
-            __state = null;
-            var console = GameBootstrap.Current?.Console;
-            if (console?._player is not { } player || player == null || __instance.GetComponent<PlayerInput>() != player)
+            if (player == null || player != _player)
             {
-                return;
+                return false;
             }
 
-            var previous = __0.PreviousState.Type;
-            var next = __0.NewState.Type;
+            var previous = change.PreviousState.Type;
+            var next = change.NewState.Type;
             if (!NativeConsoleCommands.CanToggleNoclip(previous) || !NativeConsoleCommands.CanToggleNoclip(next) ||
                 NativeConsoleCommands.IsNoclip(previous) == NativeConsoleCommands.IsNoclip(next))
             {
-                console.Close();
-                return;
+                Close();
+                return false;
             }
-
-            console.RestoreInputActions(player);
-            __state = console;
+            _inputCapture.Restore(player, _log);
+            return true;
         }
 
-        private static void AfterPlayerStateChange(NativeConsole? __state)
+        internal void ResumeAfterStateChange()
         {
-            if (__state is not { _open: true, _player: { } player } || player == null)
+            if (!_open || _player == null)
             {
                 return;
             }
             try
             {
-                __state.SuspendInputActions(player);
+                _inputCapture.Suspend(_player, () => _open);
             }
             catch (Exception error)
             {
-                __state.Close();
-                __state._log($"Could not capture input after changing flight mode. {error}");
+                Close();
+                _log($"Could not capture input after changing flight mode. {error}");
             }
         }
 
@@ -176,7 +165,7 @@ namespace StellarWorks.Game.Internal.UI
 
             if (player != null)
             {
-                if (SuspendInputActions(player))
+                if (!_inputCapture.Suspend(player, () => _open))
                 {
                     return;
                 }
@@ -189,30 +178,6 @@ namespace StellarWorks.Game.Internal.UI
                 _view.Show();
                 _view.Focus();
             }
-        }
-
-        private bool SuspendInputActions(PlayerInput player)
-        {
-            var actions = player.actions;
-            var escape = actions.FindAction("Common/Escape", throwIfNotFound: true);
-            foreach (var map in actions.actionMaps)
-            {
-                foreach (var action in map.actions)
-                {
-                    if (action == escape || !action.enabled)
-                    {
-                        continue;
-                    }
-                    _suspended.Add(action);
-                    action.Disable();
-                    if (!_open)
-                    {
-                        return true;
-                    }
-                }
-            }
-
-            return false;
         }
 
         private void ReadInput(Keyboard keyboard)
@@ -323,28 +288,7 @@ namespace StellarWorks.Game.Internal.UI
             {
                 _log($"Could not untrack the StellarWorks console menu. {error}");
             }
-            RestoreInputActions(player);
-        }
-
-        private void RestoreInputActions(PlayerInput? player)
-        {
-            foreach (var action in _suspended)
-            {
-                if (player == null || !player.isActiveAndEnabled)
-                {
-                    break;
-                }
-                try
-                {
-                    action.Enable();
-                }
-                catch (Exception error)
-                {
-                    _log($"Could not restore input action '{action.name}'. {error}");
-                }
-            }
-
-            _suspended.Clear();
+            _inputCapture.Restore(player, _log);
         }
 
         internal void RestoreAfterSave(IGameSaver saver) => _thumbnailSave = saver;

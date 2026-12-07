@@ -1,6 +1,7 @@
 using Managers.Common;
 using Players;
 using Players.Services;
+using StellarWorks.Content;
 using StellarWorks.Core;
 using StellarWorks.Game.Internal;
 using StellarWorks.Game.Internal.Resources;
@@ -22,7 +23,8 @@ namespace StellarWorks.Game
             InstallCoreIntegrations(modules, integrations);
             modules.Start(NativeCoreReady, () => null, integrations.RequiredModules);
             InstallGameplayIntegrations(modules, integrations);
-            modules.Start("native-ready", () => null, integrations.RequiredModules.Append("built-in-fluids").ToArray());
+            modules.Start("native-ready", () => null,
+                integrations.RequiredModules.Concat(new[] { "built-in-fluids", "built-in-crafting" }).ToArray());
             InstallOptionalIntegrations(modules, integrations);
             integrations.Report();
         }
@@ -76,6 +78,12 @@ namespace StellarWorks.Game
             integrations.Start("native-inventories", true, NativeInventory.Describe, "native-players");
             integrations.Start("native-research-settings", true, ItemAndResearchPatches.DescribeResearch, NativeCoreReady);
             integrations.Start("native-part-interactions", true, PartInteraction.Describe, "native-observation");
+            integrations.Start("native-crafting", true, NativeWorld.DescribeCrafting, "native-inventories", "native-part-interactions");
+            modules.Start("built-in-crafting", () =>
+            {
+                BuiltInCrafting.Register(_framework);
+                return null;
+            }, "native-crafting", "native-items");
         }
 
         private void InstallOptionalIntegrations(Modules modules, NativeIntegrations integrations)
@@ -93,9 +101,13 @@ namespace StellarWorks.Game
 
             modules.Start("unity-locale", () => new NativeLocale(_framework), "localization");
             modules.Start("unity-keyboard", () => _keyboard = new NativeKeyboard(_framework), "input");
-            integrations.Start("native-console-input", false, NativeConsole.DescribeInput, "unity-keyboard");
+            integrations.Start("native-menu-input", false, MenuInputCapture.Describe, "input");
+            if (!Application.isBatchMode && SystemInfo.graphicsDeviceType != GraphicsDeviceType.Null)
+            {
+                modules.Start("unity-crafting", () => Crafting = new NativeCraftingBench(this), "native-ready", "native-menu-input");
+            }
             modules.Start("unity-console", () =>
-                _keyboard!.Console = Console = new NativeConsole(_log, _framework.Console, _framework.Input), "native-console-input");
+                _keyboard!.Console = Console = new NativeConsole(_log, _framework.Console, _framework.Input), "native-menu-input", "unity-keyboard");
             integrations.Start("native-console-god", false, GodModePatches.Describe, "unity-console", "native-ready");
             modules.Start("console-commands", () =>
             {

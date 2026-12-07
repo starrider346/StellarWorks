@@ -5,6 +5,7 @@ using StellarWorks.API;
 using StellarWorks.Content;
 using StellarWorks.Gameplay;
 using StellarWorks.Industry;
+using StellarWorks.Parts;
 using InventorySlot = StellarWorks.Industry.InventorySlot;
 using NativeSlot = Items.Model.InventorySlot;
 
@@ -42,6 +43,15 @@ namespace StellarWorks.Game.Internal
             return state == null ? null : new NativePlayerInventory(world, gameplay, content, view, state, player as TrackedPlayerServer);
         }
 
+        internal static InventoryFailure CheckCraft(IInventory inventory, RecipeDefinition recipe, IReadOnlyList<InventorySlot> slots) =>
+            inventory is NativePlayerInventory player ? player.CheckCraft(recipe, slots) : InventoryFailure.Unavailable;
+
+        internal static bool UsesFreeBuild(IInventory inventory) =>
+            inventory is NativePlayerInventory { IsUsingCheatFreeBuild: true };
+
+        internal static InventoryFailure Craft(IInventory? inventory, RecipeDefinition recipe) =>
+            inventory is NativePlayerInventory { CanMutate: true } player ? player.Craft(recipe) : InventoryFailure.Unavailable;
+
         protected override int StackLimit(ContentId item) => _content.SolidStackLimit(item);
         protected uint NativeNumber(ContentId id) => _content.Mappings.Number(RegistryKind.Item, id);
 
@@ -71,12 +81,63 @@ namespace StellarWorks.Game.Internal
             public override IGameEntity Owner => _owner;
             public override bool IsValid => _owner.IsValid && _state != null;
             protected override int Capacity => _state.Toolbar.Count + _state.Inventory.Count;
+            internal bool IsUsingCheatFreeBuild => _state.IsUsingCheatFreeBuild;
 
             protected override InventorySlot ReadSlot(int index)
             {
                 var toolbar = _state.Toolbar;
                 return Decode(index, index < toolbar.Count ? toolbar[index] : _state.Inventory[index - toolbar.Count]);
             }
+
+            internal InventoryFailure CheckCraft(RecipeDefinition recipe, IReadOnlyList<InventorySlot> slots)
+            {
+                var output = recipe.OutputItem;
+                var limit = StackLimit(output);
+                if (limit == 0)
+                {
+                    return InventoryFailure.UnknownItem;
+                }
+
+                var space = 0;
+                foreach (var slot in slots)
+                {
+                    space += Space(slot, output, limit);
+                }
+                var ingredients = IsUsingCheatFreeBuild ? Array.Empty<ItemCost>() : recipe.Ingredients;
+                foreach (var ingredient in ingredients)
+                {
+                    if (StackLimit(ingredient.Item) == 0)
+                    {
+                        return InventoryFailure.UnknownItem;
+                    }
+                    var remaining = ingredient.Quantity;
+                    for (var index = slots.Count - 1; index >= 0 && remaining > 0; index--)
+                    {
+                        var slot = slots[index];
+                        if (slot.Item != ingredient.Item)
+                        {
+                            continue;
+                        }
+                        var used = Math.Min(remaining, slot.Quantity);
+                        var left = slot.Quantity - used;
+                        var after = new InventorySlot(index, left > 0 ? slot.Item : null, left);
+                        space += Space(after, output, limit) - Space(slot, output, limit);
+                        remaining -= used;
+                    }
+                    if (remaining > 0)
+                    {
+                        return InventoryFailure.InsufficientItems;
+                    }
+                }
+                return space >= recipe.OutputQuantity ? InventoryFailure.None : InventoryFailure.InsufficientSpace;
+            }
+
+            internal InventoryFailure Craft(RecipeDefinition recipe) => IsUsingCheatFreeBuild
+                ? TryAdd(recipe.OutputItem, recipe.OutputQuantity, allowPartial: false).Failure
+                : TryExchange(recipe, slots => CheckCraft(recipe, slots));
+
+            private static int Space(InventorySlot slot, ContentId output, int limit) =>
+                slot.Item == null ? limit : slot.Item == output ? Math.Max(0, limit - slot.Quantity) : 0;
 
             protected override void Change(ContentId item, int quantity)
             {

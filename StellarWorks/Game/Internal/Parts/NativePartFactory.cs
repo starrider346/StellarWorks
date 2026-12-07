@@ -18,11 +18,12 @@ using Object = UnityEngine.Object;
 
 namespace StellarWorks.Game.Internal
 {
-    internal sealed record PartAsset(PartDefinition Definition, ModelLease Model, PartGeometry Geometry, byte[]? Icon);
+    internal sealed record PartAsset(PartDefinition Definition, ModelLease? Model, PartGeometry Geometry, byte[]? Icon);
     internal sealed record NativePart(PartAsset Asset, PartSettings Settings, ResearchSettings[] Research, Texture2D? Icon)
     {
         internal PartDefinition Definition => Asset.Definition;
         internal PartGeometry Geometry => Asset.Geometry;
+        internal Bounds? CraftingInteractionBounds { get; init; }
     }
 
     internal sealed partial class NativePartFactory : IDisposable
@@ -69,7 +70,10 @@ namespace StellarWorks.Game.Internal
             _framework.Freeze();
             foreach (var definition in _framework.Parts.Definitions.Values)
             {
-                _pending.Add(definition.Id, _framework.Models.AcquireAsync(definition.Model, _shutdown.Token));
+                if (definition.Model is { } model)
+                {
+                    _pending.Add(definition.Id, _framework.Models.AcquireAsync(model, _shutdown.Token));
+                }
             }
         }
 
@@ -88,20 +92,23 @@ namespace StellarWorks.Game.Internal
             {
                 foreach (var definition in _framework.Parts.Definitions.Values)
                 {
-                    var model = _pending[definition.Id].GetAwaiter().GetResult();
+                    var model = definition.Model == null ? null : _pending[definition.Id].GetAwaiter().GetResult();
                     try
                     {
-                        var geometry = new PartGeometry(definition, model.Asset);
+                        var geometry = new PartGeometry(definition, model?.Asset);
                         var icon = definition.Icon == null ? null : _framework.Paths.Read(definition.Icon, 8 * 1024 * 1024);
                         _assets.Add(definition.Id, new PartAsset(definition, model, geometry, icon));
-                        foreach (var message in model.Asset.Diagnostics)
+                        if (model != null)
                         {
-                            _framework.Log($"Model '{model.Asset.Reference}' for '{definition.Id}': {message}");
+                            foreach (var message in model.Asset.Diagnostics)
+                            {
+                                _framework.Log($"Model '{model.Asset.Reference}' for '{definition.Id}': {message}");
+                            }
                         }
                     }
                     catch
                     {
-                        model.Dispose();
+                        model?.Dispose();
                         throw;
                     }
                 }
@@ -113,7 +120,8 @@ namespace StellarWorks.Game.Internal
                     asset.Definition.Description,
                     asset.Definition.NameKey,
                     asset.Definition.DescriptionKey,
-                    Model = asset.Model.Asset.Digest,
+                    Model = asset.Model?.Asset.Digest,
+                    NativeVisual = asset.Definition.NativeModelPartId,
                     Icon = asset.Icon == null ? null : RegistryTransfer.Digest(asset.Icon),
                     asset.Definition.Size,
                     asset.Definition.Mass,

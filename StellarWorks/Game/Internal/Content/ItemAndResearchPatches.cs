@@ -209,6 +209,15 @@ namespace StellarWorks.Game.Internal
 
             ___techName.text = content.ResearchTitle(technology);
             var description = content.Localized(technology.Id.Owner, technology.DescriptionKey, technology.Description);
+            var recipeUnlocks = content.RecipeUnlockNames(technology);
+            if (recipeUnlocks.Length != 0)
+            {
+                if (description.Length != 0)
+                {
+                    description += "\n\n";
+                }
+                description += ResearchInspector.RecipeUnlockHeading + "\n" + string.Join("\n", recipeUnlocks);
+            }
             var icon = content.ResearchIcon(technology);
             if (details == null)
             {

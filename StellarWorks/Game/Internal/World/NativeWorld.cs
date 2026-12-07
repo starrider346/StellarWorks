@@ -1,6 +1,8 @@
 using System.Globalization;
+using global::Core.Services;
 using Players;
 using Players.Interface.Model;
+using Players.Services;
 using Saving.Serialization.V15;
 using Ships;
 using Ships.Interface.Model;
@@ -319,6 +321,17 @@ namespace StellarWorks.Game.Internal
         internal IPlayer? FindPlayer(TrackedPlayer player) => _views.FindPlayer(player);
         internal IPlayer? FindPlayerByConnection(int connection) =>
             _playerConnections.TryGetValue(connection, out var player) && player.ConnectionId == connection ? FindPlayer(player) : null;
+
+        internal PartInteractedEvent CreateInteractionEvent(IPart part, out TrackedPlayerLocalClient? local)
+        {
+            local = ServiceLocator.GetService<PlayersClientTracker>()?.LocalPlayer;
+            IPlayer? player = null;
+            if (local != null)
+            {
+                player = Authority ? FindPlayerByConnection(local.ConnectionId) : FindPlayer(local);
+            }
+            return new PartInteractedEvent(View, part, player);
+        }
 
         private ContentId DefinitionId(PartSettings settings) => _factory.TryGet(settings, out var native)
             ? native.Definition.Id : new ContentId("native", settings.id.ToString(CultureInfo.InvariantCulture));

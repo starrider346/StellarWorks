@@ -19,6 +19,7 @@ namespace StellarWorks.Content
         public IReadOnlyDictionary<ContentId, PartDefinition> Parts => _parts.Inspection;
         public IReadOnlyDictionary<ContentId, ItemDefinition> Items => _registry.Items.View;
         public IEnumerable<ItemDefinition> Fluids => _registry.Items.View.Values.Where(item => item.Phase.HasValue);
+        public IReadOnlyDictionary<ContentId, RecipeDefinition> Recipes => _registry.Recipes.View;
         public IReadOnlyList<ContentId> Components => _parts.Components.Ids;
         public IReadOnlyDictionary<ContentId, ResearchDefinition> Research => _registry.Research.View;
         public IReadOnlyDictionary<ContentId, CategoryDefinition> BuildCategories => _registry.BuildCategories.View;
@@ -89,6 +90,7 @@ namespace StellarWorks.Content
         private bool _frozen;
         internal AssetPaths Paths { get; }
         internal DefinitionRegistry<ItemDefinition> Items { get; }
+        internal DefinitionRegistry<RecipeDefinition> Recipes { get; }
         internal DefinitionRegistry<ResearchDefinition> Research { get; }
         internal DefinitionRegistry<CategoryDefinition> BuildCategories { get; }
         internal DefinitionRegistry<CategoryDefinition> ResearchCategories { get; }
@@ -97,6 +99,7 @@ namespace StellarWorks.Content
         {
             (Paths, _checkThread) = (paths, checkThread);
             Items = new(this, ValidateItem);
+            Recipes = new(this, ValidateRecipe);
             Research = new(this, ValidateResearch);
             BuildCategories = new(this, ValidateCategory);
             ResearchCategories = new(this, ValidateCategory);
@@ -125,6 +128,8 @@ namespace StellarWorks.Content
                 item.Id, item.Name, item.Description, item.NameKey, item.DescriptionKey, Icon = iconDigest(item.Icon),
                 item.StackSize, item.Mass, item.Phase, item.FluidColorRgb, Metadata = JsonData.Canonical(item.Metadata.ToJson())
             }),
+            CraftingRulesVersion = 3,
+            Recipes = Recipes.View.Values,
             Research = Research.View.Values.Select(tech => DescribeResearch(tech, iconDigest)),
             BuildCategories = DescribeCategories(BuildCategories.View.Values, iconDigest),
             ResearchCategories = DescribeCategories(ResearchCategories.View.Values, iconDigest)
@@ -139,7 +144,7 @@ namespace StellarWorks.Content
             var entry = new
             {
                 tech.Id, tech.Name, tech.Description, tech.NameKey, tech.DescriptionKey, Icon = iconDigest(tech.Icon),
-                tech.Category, tech.Prerequisites, tech.Costs, tech.UnlocksParts
+                tech.Category, tech.Prerequisites, tech.Costs, tech.UnlocksParts, tech.UnlocksRecipes
             };
             if (tech.NodeStyle is not { } style)
             {
@@ -164,6 +169,14 @@ namespace StellarWorks.Content
         {
             ValidatePartReferences(parts, solid, fluid, research);
             ValidateResearchReferences(parts, solid, research);
+            foreach (var recipe in Recipes.View.Values)
+            {
+                RequireItemReference(recipe.Id, recipe.OutputItem, solid, isFluid: false);
+                foreach (var ingredient in recipe.Ingredients)
+                {
+                    RequireItemReference(recipe.Id, ingredient.Item, solid, isFluid: false);
+                }
+            }
             if (research == null)
             {
                 CheckResearchCycles();
@@ -217,13 +230,18 @@ namespace StellarWorks.Content
                 {
                     Require(parts.Definitions.ContainsKey(part), technology.Id, $"unknown or unsupported part unlock '{part}'");
                 }
+                foreach (var recipe in technology.UnlocksRecipes)
+                {
+                    Require(Recipes.View.ContainsKey(recipe), technology.Id, $"unknown recipe unlock '{recipe}'");
+                }
             }
         }
 
         private void RequireItemReference(ContentId owner, ContentId item, Func<uint, bool>? nativeCheck, bool isFluid)
         {
+            var native = isFluid ? TryNative(item, uint.MaxValue, out var number) : TryNativeItem(item, out number);
             var found = (Items.View.TryGetValue(item, out var definition) && definition.Phase.HasValue == isFluid) ||
-                (TryNative(item, uint.MaxValue, out var number) && (nativeCheck?.Invoke(number) ?? true));
+                (native && (nativeCheck?.Invoke(number) ?? true));
             Require(found, owner, $"unknown {(isFluid ? "fluid" : "solid item")} '{item}'");
         }
 
@@ -234,6 +252,18 @@ namespace StellarWorks.Content
 
         internal static bool ValidReference(ContentId id, uint maximum = uint.MaxValue) =>
             id.IsValid && (id.Owner != "native" || TryNative(id, maximum, out _));
+
+        private static bool ValidItemReference(ContentId id) => id.IsValid && (id.Owner != "native" || TryNativeItem(id, out _));
+
+        internal static bool TryNativeItem(ContentId id, out uint number)
+        {
+            if (id == Item.Native.BuildTool)
+            {
+                number = 0;
+                return true;
+            }
+            return TryNative(id, uint.MaxValue, out number);
+        }
 
         internal static bool TryNative(ContentId id, uint maximum, out uint number)
         {
@@ -285,6 +315,16 @@ namespace StellarWorks.Content
             return definition;
         }
 
+        private RecipeDefinition ValidateRecipe(RecipeDefinition definition)
+        {
+            ValidatePresentation(definition.Id, definition.Name, "", definition.NameKey, null, null);
+            Require(ValidItemReference(definition.OutputItem) && definition.OutputQuantity is > 0 and <= byte.MaxValue,
+                definition.Id, "invalid recipe output (1–255 items)");
+            Require(ValidCosts(definition.Ingredients) && definition.Ingredients.Count > 0,
+                definition.Id, "recipes require distinct ingredients (1–255 items each)");
+            return definition with { Ingredients = Array.AsReadOnly(definition.Ingredients.OrderBy(ingredient => ingredient.Item).ToArray()) };
+        }
+
         private ResearchDefinition ValidateResearch(ResearchDefinition definition)
         {
             ValidatePresentation(definition.Id, definition.Name, definition.Description, definition.NameKey, definition.DescriptionKey, definition.Icon);
@@ -307,6 +347,7 @@ namespace StellarWorks.Content
             }
             ValidateReferences(definition.Id, definition.Prerequisites, ushort.MaxValue);
             ValidateReferences(definition.Id, definition.UnlocksParts, ushort.MaxValue);
+            ValidateReferences(definition.Id, definition.UnlocksRecipes, uint.MaxValue);
             Require(!definition.Prerequisites.Contains(definition.Id), definition.Id, "self-referencing prerequisite");
             Require(!definition.Category.HasValue || definition.Category.Value.IsValid, definition.Id, "invalid research category");
             Require(ValidCosts(definition.Costs), definition.Id, "invalid or duplicate research costs (1–255 each)");
@@ -315,6 +356,7 @@ namespace StellarWorks.Content
                 NodeStyle = style,
                 Prerequisites = Array.AsReadOnly(definition.Prerequisites.OrderBy(id => id).ToArray()),
                 UnlocksParts = Array.AsReadOnly(definition.UnlocksParts.OrderBy(id => id).ToArray()),
+                UnlocksRecipes = Array.AsReadOnly(definition.UnlocksRecipes.OrderBy(id => id).ToArray()),
                 Costs = Array.AsReadOnly(definition.Costs.OrderBy(cost => cost.Item).ToArray())
             };
         }
@@ -343,7 +385,7 @@ namespace StellarWorks.Content
                 references.Distinct().Count() == references.Count, owner, "invalid or duplicate content references");
 
         internal static bool ValidCosts(IReadOnlyList<ItemCost> costs) =>
-            costs != null && costs.Count <= 64 && costs.All(cost => cost != null && ValidReference(cost.Item) && cost.Quantity is > 0 and <= 255) &&
+            costs != null && costs.Count <= 64 && costs.All(cost => cost != null && ValidItemReference(cost.Item) && cost.Quantity is > 0 and <= 255) &&
             costs.Select(cost => cost.Item).Distinct().Count() == costs.Count;
 
         private static void Require(bool condition, ContentId owner, string detail)

@@ -223,7 +223,7 @@ namespace StellarWorks.Game.Internal
 
         private static bool ConfigurePhysics(PartSettings __0, Transform __1, ref Transform __result, PhysicsMaterial ___hullPhysicsMaterial)
         {
-            if (Current?._factory.TryGet(__0, out var part) != true)
+            if (Current?._factory.TryGet(__0, out var part) != true || part.Definition.NativeModelPartId.HasValue)
             {
                 return true;
             }
@@ -233,7 +233,7 @@ namespace StellarWorks.Game.Internal
 
         private static void IdentifyColliders(StatefulPart __0, Dictionary<ushort, GameObject> ____statefulParts)
         {
-            if (Current?._factory.TryGet(__0.Settings, out _) != true ||
+            if (Current?._factory.TryGet(__0.Settings, out var part) != true || part.Definition.NativeModelPartId.HasValue ||
                 !____statefulParts.TryGetValue(__0.Id, out var root))
             {
                 return;

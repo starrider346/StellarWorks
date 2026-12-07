@@ -4,14 +4,7 @@ namespace StellarWorks.API
 {
     public static class Item
     {
-        public static ContentId FromID(uint id)
-        {
-            if (id == 0)
-            {
-                throw new ArgumentOutOfRangeException(nameof(id), "A native item number must be positive.");
-            }
-            return new ContentId("native", id.ToString(CultureInfo.InvariantCulture));
-        }
+        public static ContentId FromID(uint id) => new("native", id.ToString(CultureInfo.InvariantCulture));
 
         public static ContentId Registered(string modId, string itemId)
         {
@@ -26,6 +19,7 @@ namespace StellarWorks.API
         {
             public static ContentId Aluminum { get; } = FromID(104);
             public static ContentId Biofuel { get; } = FromID(100);
+            public static ContentId BuildTool { get; } = FromID(0);
             public static ContentId CarbonDioxide { get; } = FromID(107);
             public static ContentId Copper { get; } = FromID(112);
             public static ContentId Ethanol { get; } = FromID(111);

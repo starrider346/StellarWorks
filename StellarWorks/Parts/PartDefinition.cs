@@ -66,7 +66,8 @@ namespace StellarWorks.Parts
             Description = builder.Description;
             NameKey = builder.NameKey;
             DescriptionKey = builder.DescriptionKey;
-            Model = builder.Model!;
+            Model = builder.Model;
+            NativeModelPartId = builder.NativeModelPartId;
             Icon = builder.Icon;
             Size = builder.Size;
             Mass = builder.Mass;
@@ -100,7 +101,10 @@ namespace StellarWorks.Parts
         public string Description { get; }
         public string? NameKey { get; }
         public string? DescriptionKey { get; }
-        public AssetReference Model { get; }
+        /// <summary>The glTF asset for a file-backed part.</summary>
+        public AssetReference? Model { get; }
+        /// <summary>The stock part ID supplying the visual and collision bounds, when present.</summary>
+        public ushort? NativeModelPartId { get; }
         public AssetReference? Icon { get; }
         public Vector3 Size { get; }
         public float Mass { get; }

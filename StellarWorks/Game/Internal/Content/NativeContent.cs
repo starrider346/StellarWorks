@@ -38,6 +38,7 @@ namespace StellarWorks.Game.Internal
         private readonly List<Object> _owned = new();
         private GameObject? _dropTemplates;
         private ResearchNetworkedState? _researchState;
+        private ILookup<ContentId, ContentId>? _recipeRequirements;
         private bool _itemsBound;
 
         internal NativeContent(Framework framework) => (_framework, _icons) = (framework, new IconAssets(framework.Paths));
@@ -46,6 +47,7 @@ namespace StellarWorks.Game.Internal
 
         internal RegistryMappings Mappings { get; private set; } = new(Array.Empty<RegistryMapping>());
         internal IReadOnlyDictionary<ContentId, CategoryDefinition> BuildCategories => _framework.Content.BuildCategories.View;
+        internal IReadOnlyDictionary<ContentId, RecipeDefinition> Recipes => _framework.Content.Recipes.View;
         internal bool HasCustomResearch => _customResearch.Count != 0;
 
         internal object Manifest() => _framework.Content.Describe(reference => _icons.Load(reference)?.Digest);
@@ -65,6 +67,9 @@ namespace StellarWorks.Game.Internal
                 number => stockItems.TryGetValue(number, out var item) && item.isFluid,
                 stockResearch.ContainsKey);
             ContentPatches.ValidateStockTabs(_framework.Parts.Definitions.Values);
+            _recipeRequirements = registered.Research.View.Values.SelectMany(tech =>
+                tech.UnlocksRecipes.Select(recipe => (Recipe: recipe, Technology: tech.Id)))
+                .ToLookup(link => link.Recipe, link => link.Technology);
 
             var parts = RegistryMappings.Allocate(RegistryKind.Part, _framework.Parts.Definitions.Keys, _stockPartIds, saved, fromServer);
             var items = RegistryMappings.Allocate(RegistryKind.Item, registered.Items.View.Keys, stockItems.Keys, saved, fromServer);
@@ -307,6 +312,15 @@ namespace StellarWorks.Game.Internal
         internal bool TryResearchDefinition(ushort number, out ResearchDefinition definition) =>
             _framework.Content.Research.View.TryGetValue(Mappings.Identity(RegistryKind.Research, number), out definition!);
 
+        internal bool IsRecipeUnlocked(ContentId recipe) =>
+            _recipeRequirements is { } requirements && requirements[recipe].All(tech => IsResearched(tech) == true);
+
+        internal string RecipeTitle(RecipeDefinition recipe) => Localized(recipe.Id.Owner, recipe.NameKey, recipe.Name);
+
+        internal string[] RecipeUnlockNames(ResearchDefinition? technology) => technology == null
+            ? Array.Empty<string>()
+            : technology.UnlocksRecipes.Select(id => RecipeTitle(Recipes[id])).ToArray();
+
         internal CategoryDefinition? ResearchCategory(ContentId? id) =>
             id is { } category && _framework.Content.ResearchCategories.View.TryGetValue(category, out var definition) ? definition : null;
 
@@ -465,6 +479,7 @@ namespace StellarWorks.Game.Internal
             }
             _researchLists.Clear();
             _researchState = null;
+            _recipeRequirements = null;
             foreach (var asset in _owned)
             {
                 Object.DestroyImmediate(asset);

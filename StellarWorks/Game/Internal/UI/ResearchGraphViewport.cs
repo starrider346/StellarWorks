@@ -41,7 +41,7 @@ namespace StellarWorks.Game.Internal.UI
             _select = select;
             _icon = icon;
             _rect = (RectTransform)transform;
-            gameObject.AddComponent<Image>().color = ResearchTreeStyle.Background;
+            gameObject.AddComponent<Image>().color = Color.clear;
             gameObject.AddComponent<RectMask2D>();
 
             _lines = OptionsLayout.Rect("Prerequisite connections", transform);
@@ -52,10 +52,10 @@ namespace StellarWorks.Game.Internal.UI
             _map.sizeDelta = Vector2.zero;
 
             _tip = OptionsLayout.Rect("Technology label", transform, active: false);
-            _tip.gameObject.AddComponent<Image>().color = ResearchTreeStyle.Panel;
+            _tip.gameObject.AddComponent<Image>().color = style.Panel;
             _tip.GetComponent<Image>().raycastTarget = false;
             _tip.anchorMin = _tip.anchorMax = CenterAnchor;
-            _tipText = style.Label("Hover name", _tip, "", 14, ResearchTreeStyle.Foreground);
+            _tipText = style.Label("Hover name", _tip, "", 14, style.Foreground);
             ResearchTreeStyle.Fill(_tipText.rectTransform, left: 9, right: 9);
         }
 
@@ -396,7 +396,7 @@ namespace StellarWorks.Game.Internal.UI
             {
                 if (links.gameObject.activeSelf)
                 {
-                    links.Show(_center, _zoom, _selected, _style.Accent);
+                    links.Show(_center, _zoom, _selected, _style);
                 }
             }
         }

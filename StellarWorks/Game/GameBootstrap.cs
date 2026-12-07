@@ -43,6 +43,7 @@ namespace StellarWorks.Game
         internal NativePartFactory Factory { get; private set; } = null!;
         internal NativeContent Definitions => Factory.Content;
         internal NativeOptions? Options { get; private set; }
+        internal NativeCraftingBench? Crafting { get; private set; }
         internal NativeLoadingScreen? LoadingScreen { get; private set; }
         internal NativeConsole? Console { get; private set; }
         internal NativeConsoleCommands? ConsoleCommands { get; private set; }
@@ -222,6 +223,7 @@ namespace StellarWorks.Game
                 LoadingScreen?.Update();
             }
             Options?.Update();
+            Crafting?.Update();
             _keyboard?.Update(Options?.IsOpen == true, Options?.CapturingBinding == true);
         }
 
@@ -286,6 +288,10 @@ namespace StellarWorks.Game
         {
             LoadingScreen?.Cancel();
             ConsoleCommands?.ResetWorld();
+            if (Crafting != null)
+            {
+                Cleanup("crafting bench", Crafting.Close);
+            }
             if (Console != null)
             {
                 Cleanup("command console", Console.EndSession);

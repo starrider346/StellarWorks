@@ -17,6 +17,7 @@ namespace StellarWorks.Parts
         internal string? NameKey { get; private set; }
         internal string? DescriptionKey { get; private set; }
         internal AssetReference? Model { get; private set; }
+        internal ushort? NativeModelPartId { get; private set; }
         internal AssetReference? Icon { get; private set; }
         internal Vector3 Size { get; private set; } = Vector3.One;
         internal float Mass { get; private set; } = 1;
@@ -57,6 +58,11 @@ namespace StellarWorks.Parts
         public PartBuilder WithModel(string path)
         {
             Model = AssetReference.Parse(Id.Owner, path);
+            return this;
+        }
+        internal PartBuilder WithNativeModel(ushort partId)
+        {
+            NativeModelPartId = partId;
             return this;
         }
         public PartBuilder WithIcon(string path)
@@ -204,9 +210,17 @@ namespace StellarWorks.Parts
             Require(!string.IsNullOrWhiteSpace(builder.Name) && builder.Name.Length <= 120, "needs a display name of at most 120 characters.");
             Require(Localization.LocalizationService.IsContentKey(builder.NameKey) && Localization.LocalizationService.IsContentKey(builder.DescriptionKey),
                 "has an invalid localization key. Use a mod-local key or a native Table/Entry reference.");
-            Require(builder.Model != null, "needs a glTF model.");
-            Require(ModelAsset.Supports(builder.Model!.Path), "needs a .glb or self-contained .gltf model.");
-            Assets.Validate(builder.Model);
+            if (builder.NativeModelPartId.HasValue)
+            {
+                Require(builder.Model == null && builder.Colliders.Count == 0, "uses its native model and collision bounds.");
+            }
+            else
+            {
+                Require(builder.Model != null, "needs a glTF model.");
+                Require(ModelAsset.Supports(builder.Model!.Path), "needs a .glb or self-contained .gltf model.");
+                Assets.Validate(builder.Model);
+                Require(builder.Colliders.Count is > 0 and <= 64, "needs 1–64 explicit collider boxes.");
+            }
             if (builder.Icon != null)
             {
                 Require(Path.GetExtension(builder.Icon.Path).ToLowerInvariant() is ".png" or ".jpg" or ".jpeg", "icon needs PNG or JPEG.");
@@ -217,7 +231,6 @@ namespace StellarWorks.Parts
             Require(builder.Resistance == null || Positive(builder.Resistance.Value), "needs positive finite resistance when specified.");
             Require(builder.Category.IsValid, "has an invalid build category.");
             Require(Enum.IsDefined(typeof(PlacementSurface), builder.Surface), "has an unsupported placement surface.");
-            Require(builder.Colliders.Count is > 0 and <= 64, "needs 1–64 explicit collider boxes.");
             foreach (var box in builder.Colliders)
             {
                 Require(box != null && Positive(box.Size) && Finite(box.Center) && (box.Node == null || ValidNode(box.Node)), "has an invalid collider.");
