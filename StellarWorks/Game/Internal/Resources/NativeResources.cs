@@ -68,9 +68,17 @@ namespace StellarWorks.Game.Internal.Resources
         {
             var matching = ReferenceEquals(_fluidStepTracker, tracker) && _stepSeconds == seconds;
             _fluidStepTracker = null;
-            if (matching && _gameplay.BeforeFluidBalance.Any)
+            if (matching && _gameplay.BeforeFluidBalance.Any && Fluid is { } fluid)
             {
-                PublishStep(world, tracker, seconds, settling: true);
+                fluid.SettlingTracker = tracker;
+                try
+                {
+                    PublishStep(world, tracker, seconds, settling: true);
+                }
+                finally
+                {
+                    fluid.SettlingTracker = null;
+                }
             }
         }
 

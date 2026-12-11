@@ -11,6 +11,7 @@ using UI.Research;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.Controls;
 using UnityEngine.UI;
 
 namespace StellarWorks.Game.Internal.UI
@@ -56,6 +57,8 @@ namespace StellarWorks.Game.Internal.UI
             plan.Add(PatchTargets.Method(canvas, "Start", typeof(void)), typeof(ResearchTreePatches), postfix: nameof(Started));
             plan.Add(PatchTargets.Method(typeof(PlayerLeavableObjectControl), nameof(PlayerLeavableObjectControl.OnLeave),
                 typeof(void), typeof(InputAction.CallbackContext)), typeof(ResearchTreePatches), prefix: nameof(LeavingInteraction));
+            plan.Add(PatchTargets.Method(typeof(PlayerChatControl), nameof(PlayerChatControl.StartChat),
+                typeof(void), typeof(InputAction.CallbackContext)), typeof(ResearchTreePatches), prefix: nameof(StartingChat));
         }
 
         private static bool LeavingInteraction(InputAction.CallbackContext __0)
@@ -70,6 +73,20 @@ namespace StellarWorks.Game.Internal.UI
                 return true;
             }
             var view = focus.GetComponentInParent<ResearchTreeView>();
+            return view == null || !view.isActiveAndEnabled;
+        }
+
+        private static bool StartingChat(InputAction.CallbackContext __0)
+        {
+            if (!__0.performed || __0.control is not KeyControl { keyCode: Key.Enter or Key.NumpadEnter })
+            {
+                return true;
+            }
+
+            var focus = EventSystem.current?.currentSelectedGameObject;
+            var view = focus != null && focus.activeInHierarchy
+                ? focus.GetComponentInParent<ResearchTreeView>()
+                : UnityEngine.Object.FindAnyObjectByType<ResearchTreeView>();
             return view == null || !view.isActiveAndEnabled;
         }
 

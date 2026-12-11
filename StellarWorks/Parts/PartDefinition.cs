@@ -170,9 +170,10 @@ namespace StellarWorks.Parts
         public string? NameKey { get; }
         /// <summary>Gets the localization key for the description.</summary>
         public string? DescriptionKey { get; }
-        /// <summary>The glTF asset for a file-backed part.</summary>
+        /// <summary>The glTF asset supplying the part's visuals, when specified.</summary>
         public AssetReference? Model { get; }
-        /// <summary>The stock part ID supplying the visual and collision bounds, when present.</summary>
+
+        /// <summary>The stock part ID supplying the visual model and collision geometry, when specified.</summary>
         public ushort? NativeModelPartId { get; }
         /// <summary>Gets the optional image used in the build menu.</summary>
         public AssetReference? Icon { get; }
@@ -188,7 +189,7 @@ namespace StellarWorks.Parts
         public PlacementSurface Surface { get; }
         /// <summary>Gets the structural socket used for mounting, if supplied.</summary>
         public string? Mount { get; }
-        /// <summary>Gets the authored collider boxes.</summary>
+        /// <summary>Gets the collider boxes declared on the part builder.</summary>
         public IReadOnlyList<BoxColliderDefinition> Colliders { get; }
         /// <summary>Gets the authored structural and cable sockets.</summary>
         public IReadOnlyList<SocketDefinition> Sockets { get; }

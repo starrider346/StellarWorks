@@ -16,7 +16,7 @@ namespace StellarWorks.Content
             new PartBuilder(framework.Parts, Bench)
                 .WithName("Crafting Bench")
                 .WithDescription("Turn materials from your inventory into tools and other items.")
-                .WithNativeModel(ResearchTablePartId)
+                .FromNativePart(ResearchTablePartId)
                 .WithCategory(PartsBuildCategory)
                 .WithMass(48)
                 .WithPlacement(PlacementSurface.Floor, "bottom")

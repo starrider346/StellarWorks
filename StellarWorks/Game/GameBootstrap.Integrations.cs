@@ -90,6 +90,7 @@ namespace StellarWorks.Game
         {
             integrations.Start("native-part-outlines", false, PartPatches.DescribeOutlines, "native-parts");
             integrations.Start("native-socket-labels", false, NativeSocketLabel.Describe, "native-parts");
+            integrations.Start("native-fluid-cable-labels", false, FluidCableLabelPatches.Describe, "native-items");
             integrations.Start("native-research-ui", false, ItemAndResearchPatches.DescribeResearchUi, "native-research-settings");
             integrations.Start("native-build-menu-layout", false, BuildMenuPatches.Describe, "native-ready");
             if (!Application.isBatchMode && SystemInfo.graphicsDeviceType != GraphicsDeviceType.Null)

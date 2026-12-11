@@ -18,12 +18,18 @@ using Object = UnityEngine.Object;
 
 namespace StellarWorks.Game.Internal
 {
-    internal sealed record PartAsset(PartDefinition Definition, ModelLease? Model, PartGeometry Geometry, byte[]? Icon);
+    internal sealed record PartAsset(PartDefinition Definition, ModelLease? Model, PartGeometry Geometry, byte[]? Icon)
+    {
+        internal NativePartSource? NativeSource { get; init; }
+    }
+    internal sealed record NativePartSource(PartSettings Settings, GameObject Visual, GameObject? Collider);
     internal sealed record NativePart(PartAsset Asset, PartSettings Settings, ResearchSettings[] Research, Texture2D? Icon)
     {
         internal PartDefinition Definition => Asset.Definition;
         internal PartGeometry Geometry => Asset.Geometry;
         internal Bounds? CraftingInteractionBounds { get; init; }
+        internal GameObject? NativeColliderTemplate { get; init; }
+        internal bool UsesNativeBoundsCollider => Asset.NativeSource != null && NativeColliderTemplate == null && Geometry.ModelOffset.IsIdentity;
     }
 
     internal sealed partial class NativePartFactory : IDisposable

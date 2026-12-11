@@ -48,6 +48,7 @@ namespace StellarWorks.Resources
     {
         internal const float MaximumQuantity = 1_000_000f;
         private FluidContents _contents;
+        internal Func<ContentId, float, float>? Fill { private get; set; }
 
         internal FluidStorage(ComponentConfiguration config) : base(ResourceDefinitions.Socket(config))
         {
@@ -89,6 +90,26 @@ namespace StellarWorks.Resources
         /// <summary>Gets the latest net flow reported by the native solver in game fluid units per second.</summary>
         [Replicate("netRate")]
         public float NetRate { get; private set; }
+
+        /// <summary>Adds as much of the requested fluid as this tank can accept.</summary>
+        /// <param name="fluid">The native or registered fluid ID. The tank must be empty or contain this fluid.</param>
+        /// <param name="quantity">The finite, nonnegative quantity to add in game fluid units.</param>
+        /// <returns>The quantity added, or zero if the tank cannot accept the fluid.</returns>
+        /// <remarks>
+        /// Call on the game thread in the loaded authoritative world. A tank on a fluid network can be filled during
+        /// <see cref="ResourceEvents.BeforeFluidBalance"/>, subject to the network's fluid type and receiving capacity.
+        /// A disconnected tank can also be filled from <see cref="PartComponent.OnServerTick"/>.
+        /// </remarks>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="quantity"/> is negative or nonfinite.</exception>
+        public float TryFill(ContentId fluid, float quantity)
+        {
+            AttachedPart?.Session?.CheckThread();
+            if (!float.IsFinite(quantity) || quantity < 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(quantity), "The fill quantity must be finite and nonnegative.");
+            }
+            return quantity > 0 && fluid.IsValid ? Fill?.Invoke(fluid, quantity) ?? 0 : 0;
+        }
 
         internal void Record(FluidContents contents, float rate)
         {

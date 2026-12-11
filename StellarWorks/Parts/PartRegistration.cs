@@ -74,7 +74,13 @@ namespace StellarWorks.Parts
             Model = AssetReference.Parse(Id.Owner, path);
             return this;
         }
-        internal PartBuilder WithNativeModel(ushort partId)
+
+        /// <summary>Uses a stock part's model and collision geometry for this part.</summary>
+        /// <param name="partId">The numeric ID of a StellarDrive part with a standalone visual prefab.</param>
+        /// <returns>This builder.</returns>
+        /// <remarks>The source part is resolved when a world loads. The builder supplies the new part's
+        /// sockets, placement, costs, research and gameplay components. Moving colliders use their authored pose.</remarks>
+        public PartBuilder FromNativePart(ushort partId)
         {
             NativeModelPartId = partId;
             return this;
@@ -132,7 +138,7 @@ namespace StellarWorks.Parts
         }
 
         /// <summary>Adds a collider box to the part definition.</summary>
-        /// <param name="collider">The box in part or model-node coordinates. File-backed parts require 1–64 collider boxes.</param>
+        /// <param name="collider">The box in part or model-node coordinates. glTF parts require 1–64 boxes.</param>
         /// <returns>This builder.</returns>
         public PartBuilder WithCollider(BoxColliderDefinition collider)
         {
@@ -293,13 +299,14 @@ namespace StellarWorks.Parts
             Require(!string.IsNullOrWhiteSpace(builder.Name) && builder.Name.Length <= 120, "needs a display name of at most 120 characters.");
             Require(Localization.LocalizationService.IsContentKey(builder.NameKey) && Localization.LocalizationService.IsContentKey(builder.DescriptionKey),
                 "has an invalid localization key. Use a mod-local key or a native Table/Entry reference.");
+            Require((builder.Model != null) != builder.NativeModelPartId.HasValue,
+                "needs exactly one model source. Use WithModel or FromNativePart.");
             if (builder.NativeModelPartId.HasValue)
             {
-                Require(builder.Model == null && builder.Colliders.Count == 0, "uses its native model and collision bounds.");
+                Require(builder.Colliders.Count == 0, "uses the source native part's colliders. Remove the explicit collider boxes.");
             }
             else
             {
-                Require(builder.Model != null, "needs a glTF model.");
                 Require(ModelAsset.Supports(builder.Model!.Path), "needs a .glb or self-contained .gltf model.");
                 Assets.Validate(builder.Model);
                 Require(builder.Colliders.Count is > 0 and <= 64, "needs 1–64 explicit collider boxes.");

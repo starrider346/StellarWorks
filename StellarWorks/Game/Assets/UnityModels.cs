@@ -13,16 +13,23 @@ namespace StellarWorks.Game.Assets
 {
     internal sealed class UnityModels : IDisposable
     {
-        private readonly Dictionary<ModelAsset, ResourceSet> _resources = new();
+        private readonly Dictionary<(ModelAsset Model, bool UsePlanetLighting), ResourceSet> _resources = new();
         private readonly HashSet<Mesh> _runtimeMeshes = new();
         private readonly int _thread = Environment.CurrentManagedThreadId;
 
-        internal void Instantiate(ModelAsset model, Transform parent, System.Numerics.Matrix4x4 offset)
+        internal void Instantiate(ModelAsset model, Transform parent, System.Numerics.Matrix4x4 offset) =>
+            Instantiate(model, parent, offset, usePlanetLighting: false);
+
+        internal void Instantiate(ModelAsset model, Transform parent, System.Numerics.Matrix4x4 offset, bool usePlanetLighting)
         {
-            CheckThread();
-            if (!_resources.TryGetValue(model, out var resources))
+            var key = (model, usePlanetLighting);
+            if (!_resources.TryGetValue(key, out var resources))
             {
-                _resources.Add(model, resources = new ResourceSet(_runtimeMeshes));
+                resources = new ResourceSet(_runtimeMeshes)
+                {
+                    PlanetShader = usePlanetLighting ? Shader.Find("Custom/PlanetObject") : null
+                };
+                _resources.Add(key, resources);
             }
 
             var root = new GameObject("Model").transform;
@@ -60,24 +67,15 @@ namespace StellarWorks.Game.Assets
         internal static Quaternion Rotation(System.Numerics.Quaternion value) => new(value.X, value.Y, value.Z, value.W);
         internal bool OwnsMesh(Mesh mesh) => _runtimeMeshes.Contains(mesh);
 
-        private static void SetTransform(Transform transform, System.Numerics.Matrix4x4 matrix)
+        internal static void SetTransform(Transform transform, System.Numerics.Matrix4x4 matrix)
         {
             var (scale, rotation, position) = ModelTransforms.Decompose(matrix);
             transform.SetLocalPositionAndRotation(Vector(position), Rotation(rotation));
             transform.localScale = Vector(scale);
         }
 
-        private void CheckThread()
-        {
-            if (Environment.CurrentManagedThreadId != _thread)
-            {
-                throw new InvalidOperationException("Unity models are materialized on the game thread.");
-            }
-        }
-
         public void Dispose()
         {
-            CheckThread();
             foreach (var resources in _resources.Values)
             {
                 resources.Dispose();
@@ -95,6 +93,8 @@ namespace StellarWorks.Game.Assets
             private readonly Dictionary<(int, bool), Texture2D> _textures = new();
 
             internal ResourceSet(HashSet<Mesh> runtimeMeshes) => _runtimeMeshes = runtimeMeshes;
+
+            internal Shader? PlanetShader { get; init; }
 
             private T Own<T>(T resource) where T : Object
             {
@@ -164,7 +164,13 @@ namespace StellarWorks.Game.Assets
                 {
                     return material;
                 }
-                var shader = Shader.Find("Universal Render Pipeline/Lit");
+                var metal = source?.FindChannel("MetallicRoughness");
+                var normal = source?.FindChannel("Normal");
+                var occlusion = source?.FindChannel("Occlusion");
+                var usePlanetShader = PlanetShader != null && (source == null || source.Alpha == AlphaMode.OPAQUE) &&
+                    metal?.Texture == null && occlusion?.Texture == null &&
+                    (normal?.Texture == null || normal.Value.GetFactor("NormalScale") == 1f);
+                var shader = usePlanetShader ? PlanetShader : Shader.Find("Universal Render Pipeline/Lit");
                 if (shader == null)
                 {
                     throw new InvalidOperationException("The player does not expose the URP Lit shader.");
@@ -172,17 +178,17 @@ namespace StellarWorks.Game.Assets
                 material = Own(new Material(shader) { name = source?.Name ?? "StellarWorks GLB material" });
 
                 var baseColor = source?.FindChannel("BaseColor");
-                material.SetColor("_BaseColor", Color(baseColor?.Color ?? System.Numerics.Vector4.One));
+                material.SetColor(usePlanetShader ? "_Color" : "_BaseColor",
+                    Color(baseColor?.Color ?? System.Numerics.Vector4.One));
                 if (TextureOf(baseColor, linear: false) is { } albedo)
                 {
-                    material.SetTexture("_BaseMap", albedo);
+                    material.SetTexture(usePlanetShader ? "_Albedo" : "_BaseMap", albedo);
                 }
 
-                var metal = source?.FindChannel("MetallicRoughness");
                 var metallic = metal?.GetFactor("MetallicFactor") ?? 1f;
                 var roughness = metal?.GetFactor("RoughnessFactor") ?? 1f;
-                material.SetFloat("_Metallic", metallic);
-                material.SetFloat("_Smoothness", 1 - roughness);
+                material.SetFloat(usePlanetShader ? "_Metalness" : "_Metallic", metallic);
+                material.SetFloat(usePlanetShader ? "_Roughness" : "_Smoothness", usePlanetShader ? roughness : 1 - roughness);
                 if (TextureOf(metal, linear: true) is { } packed)
                 {
                     var mapped = Repack(packed, "Metallic smoothness",
@@ -192,16 +198,17 @@ namespace StellarWorks.Game.Assets
                     material.EnableKeyword("_METALLICSPECGLOSSMAP");
                 }
 
-                var normal = source?.FindChannel("Normal");
                 if (TextureOf(normal, linear: true) is { } bump)
                 {
-                    material.SetTexture("_BumpMap", Repack(bump, "Normal", pixel =>
+                    material.SetTexture(usePlanetShader ? "_Normal" : "_BumpMap", Repack(bump, "Normal", pixel =>
                         new Color32(pixel.r, pixel.g, pixel.b, byte.MaxValue)));
-                    material.SetFloat("_BumpScale", normal!.Value.GetFactor("NormalScale"));
-                    material.EnableKeyword("_NORMALMAP");
+                    if (!usePlanetShader)
+                    {
+                        material.SetFloat("_BumpScale", normal!.Value.GetFactor("NormalScale"));
+                        material.EnableKeyword("_NORMALMAP");
+                    }
                 }
 
-                var occlusion = source?.FindChannel("Occlusion");
                 if (TextureOf(occlusion, linear: true) is { } occlusionMap)
                 {
                     material.SetTexture("_OcclusionMap", Repack(occlusionMap, "Occlusion", pixel =>
@@ -210,7 +217,10 @@ namespace StellarWorks.Game.Assets
                     material.EnableKeyword("_OCCLUSIONMAP");
                 }
 
-                material.EnableKeyword("_EMISSION");
+                if (!usePlanetShader)
+                {
+                    material.EnableKeyword("_EMISSION");
+                }
                 var emissive = source?.FindChannel("Emissive");
                 if (emissive.HasValue)
                 {
@@ -229,7 +239,7 @@ namespace StellarWorks.Game.Assets
 
                 if (source?.DoubleSided == true)
                 {
-                    material.SetFloat("_Cull", (float)CullMode.Off);
+                    material.SetFloat(usePlanetShader ? "_CullMode" : "_Cull", (float)CullMode.Off);
                 }
                 ApplyAlpha(material, source);
                 _materials.Add(index, material);

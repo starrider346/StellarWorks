@@ -62,6 +62,8 @@ namespace StellarWorks.Game.Internal.Resources
 
         internal ResourceNetworkView? Find(uint group) => _groups.TryGetValue(group, out var entry) ? entry.View : null;
 
+        internal bool HasGroup(EntityPartSocket socket) => _map?.TryGetConnectionGroupWithSocket(socket, out _) == true;
+
         internal void Refresh()
         {
             if (_map == null || _dirty.Count == 0)

@@ -16,6 +16,7 @@ namespace StellarWorks.Parts
     }
 
     internal sealed record PartBox(Vector3 Size, Vector3 Center, Quaternion Rotation);
+    internal readonly record struct PartBoxSource(Vector3 Size, Vector3 Center, Matrix4x4 ModelTransform);
 
     internal sealed class PartGeometry
     {
@@ -26,6 +27,12 @@ namespace StellarWorks.Parts
         internal Matrix4x4 ModelOffset { get; }
 
         internal PartGeometry(PartDefinition definition, ModelAsset? model)
+            : this(definition, definition.Colliders.Select(box => new PartBoxSource(box.Size, box.Center,
+                box.Node == null ? Matrix4x4.Identity : model!.GetNode(box.Node).PartTransform)))
+        {
+        }
+
+        internal PartGeometry(PartDefinition definition, IEnumerable<PartBoxSource> boxes)
         {
             if (definition.Mount != null)
             {
@@ -38,10 +45,9 @@ namespace StellarWorks.Parts
                 ModelOffset = Matrix4x4.Identity;
             }
 
-            Boxes = Array.AsReadOnly(definition.Colliders.Select(box =>
+            Boxes = Array.AsReadOnly(boxes.Select(box =>
             {
-                var nodeTransform = box.Node == null ? Matrix4x4.Identity : model!.GetNode(box.Node).PartTransform;
-                var transform = nodeTransform * ModelOffset;
+                var transform = box.ModelTransform * ModelOffset;
                 var (scale, rotation, _) = ModelTransforms.Decompose(transform);
                 return new PartBox(box.Size * Vector3.Abs(scale), Vector3.Transform(box.Center, transform), rotation);
             }).ToArray());

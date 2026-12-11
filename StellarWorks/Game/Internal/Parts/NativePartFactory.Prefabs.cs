@@ -3,6 +3,7 @@ using Ships.Interface.Model;
 using Ships.Interface.Model.Parts;
 using Ships.Interface.Settings;
 using Ships.Parts.Common;
+using Ships.Parts.Common.Model.Reactions;
 using StellarWorks.Content;
 using StellarWorks.Game.Assets;
 using StellarWorks.Parts;
@@ -17,18 +18,42 @@ namespace StellarWorks.Game.Internal
         private NativePart Build(PartAsset asset, ushort id)
         {
             var definition = asset.Definition;
-            var settings = CreateSettings(definition, id);
-            var craftingBounds = BuildPrefab(settings, asset);
-            Texture2D? icon = null;
-            if (asset.Icon != null)
+            try
             {
-                icon = UnityModels.ReadTexture(asset.Icon, definition.Id + " icon", linear: false);
-                _owned.Add(icon);
+                if (definition.NativeModelPartId is { } partId)
+                {
+                    var (stock, visual) = LoadNativeVisual(partId);
+                    var bounds = stock.Bounds;
+                    var box = new PartBoxSource(NumericsVector(bounds.size), NumericsVector(bounds.center), System.Numerics.Matrix4x4.Identity);
+                    var collider = stock.part.GetComponentInChildren<IShipPartDynamicCollider>()?.GameObject;
+                    asset = asset with
+                    {
+                        Geometry = new PartGeometry(definition, new[] { box }),
+                        NativeSource = new NativePartSource(stock, visual, collider)
+                    };
+                }
+
+                var settings = CreateSettings(definition, id);
+                var craftingBounds = BuildPrefab(settings, asset);
+                Texture2D? icon = null;
+                if (asset.Icon != null)
+                {
+                    icon = UnityModels.ReadTexture(asset.Icon, definition.Id + " icon", linear: false);
+                    _owned.Add(icon);
+                }
+
+                var nativeCollider = asset.NativeSource?.Collider;
+                return new NativePart(asset, settings, Content.Requirements(definition).ToArray(), icon)
+                {
+                    CraftingInteractionBounds = craftingBounds,
+                    NativeColliderTemplate = nativeCollider == null ? null :
+                        BuildNativeColliderTemplate(nativeCollider, settings.part.transform, asset.Geometry.ModelOffset)
+                };
             }
-            return new NativePart(asset, settings, Content.Requirements(definition).ToArray(), icon)
+            catch (InvalidDataException error) when (definition.NativeModelPartId is { } partId)
             {
-                CraftingInteractionBounds = craftingBounds
-            };
+                throw new InvalidDataException($"Part '{definition.Id}' could not reuse native part {partId}. {error.Message}", error);
+            }
         }
 
         private PartSettings CreateSettings(PartDefinition definition, ushort id)
@@ -70,13 +95,14 @@ namespace StellarWorks.Game.Internal
             Bounds footprint;
             Bounds? craftingBounds = null;
             GameObject visuals;
-            if (asset.Definition.NativeModelPartId is { } partId)
+            if (asset.NativeSource is { } source)
             {
-                var (stock, model) = LoadNativeVisual(partId);
+                var stock = source.Settings;
                 settings.size = stock.size;
-                settings.thumbnailRotation = stock.thumbnailRotation;
-                footprint = stock.Bounds;
-                visuals = Object.Instantiate(model, part, false);
+                settings.thumbnailRotation = stock.ThumbnailRotation;
+                var offset = asset.Geometry.ModelOffset;
+                footprint = offset.IsIdentity ? stock.Bounds : BoundsFor(asset.Geometry.Boxes);
+                visuals = BuildNativeVisual(source.Visual, part, offset);
                 if (asset.Definition.Id == BuiltInCrafting.Bench)
                 {
                     var hitbox = MeshBounds(visuals, part);
@@ -91,12 +117,16 @@ namespace StellarWorks.Game.Internal
                 footprint = BoundsFor(asset.Geometry.Boxes);
                 visuals = Child(part, "Visuals");
                 visuals.AddComponent<DefaultShipPartVisuals>();
-                _models!.Instantiate(asset.Model!.Asset, visuals.transform, asset.Geometry.ModelOffset);
+                
+                var hasVisualComponents = asset.Definition.Components.Any(component =>
+                    _framework.Components.Resolve(component.Type).Options.Role == ComponentRole.Visual);
+                _models!.Instantiate(asset.Model!.Asset, visuals.transform, asset.Geometry.ModelOffset,
+                    usePlanetLighting: !hasVisualComponents);
             }
             var partBounds = settings.part.AddComponent<ShipPartBounds>();
             partBounds.center = footprint.center;
             partBounds.bounds = footprint.size;
-            foreach (var renderer in visuals.GetComponentsInChildren<Renderer>())
+            foreach (var renderer in visuals.GetComponentsInChildren<Renderer>(includeInactive: true))
             {
                 renderer.forceRenderingOff = true;
             }
@@ -111,18 +141,105 @@ namespace StellarWorks.Game.Internal
 
         private (PartSettings Settings, GameObject Visual) LoadNativeVisual(ushort partId)
         {
-            var settings = UnityEngine.Resources.FindObjectsOfTypeAll<PartSettings>().FirstOrDefault(candidate =>
-                candidate != null && candidate.id == partId && candidate.part != null);
-            var visual = settings?.part.GetComponentInChildren<DefaultShipPartVisuals>(includeInactive: true);
-            if (visual != null && visual.GetComponentsInChildren<Component>(includeInactive: true).All(component =>
-                    component is Transform or MeshFilter or MeshRenderer or DefaultShipPartVisuals) &&
-                visual.GetComponentsInChildren<MeshFilter>().Any(filter => filter.sharedMesh != null))
+            var settings = Content.StockPart(partId) ?? throw new InvalidDataException("No stock part prefab with that ID is loaded.");
+            if (settings is HullPartSettings { hasItsOwnMesh: false })
             {
-                return (settings!, visual.gameObject);
+                throw new InvalidDataException("The stock hull shape is generated by the game and has no standalone visual prefab.");
+            }
+            if (!settings.part.TryGetComponent<ShipPartBounds>(out _))
+            {
+                throw new InvalidDataException("The stock part has no collision bounds.");
             }
 
-            throw new InvalidDataException($"Native part {partId} has no supported visual prefab in this StellarDrive installation.");
+            var visual = settings.part.GetComponentInChildren<IShipPartVisual>()?.GameObject;
+            if (visual == null || !visual.GetComponentsInChildren<Renderer>(includeInactive: true).Any(renderer => renderer switch
+                {
+                    MeshRenderer mesh => mesh.TryGetComponent<MeshFilter>(out var filter) && filter.sharedMesh != null,
+                    SkinnedMeshRenderer skinned => skinned.sharedMesh != null,
+                    SpriteRenderer sprite => sprite.sprite != null,
+                    _ => false
+                }))
+            {
+                throw new InvalidDataException("The stock part has no reusable model in its visual prefab.");
+            }
+            return (settings, visual);
         }
+
+        private static GameObject BuildNativeVisual(GameObject source, Transform part, System.Numerics.Matrix4x4 offset)
+        {
+            var visuals = Child(part, "Visuals");
+            visuals.SetActive(false);
+            visuals.AddComponent<DefaultShipPartVisuals>();
+            var model = Child(visuals.transform, "Model");
+            UnityModels.SetTransform(model.transform, offset);
+            CopyNativeHierarchy(source, model.transform,
+                component => component is MeshFilter or MeshRenderer or SkinnedMeshRenderer or SpriteRenderer or LODGroup);
+            visuals.SetActive(true);
+            return visuals;
+        }
+
+        private static GameObject BuildNativeColliderTemplate(GameObject source, Transform part, System.Numerics.Matrix4x4 offset)
+        {
+            var holder = Child(part, "Native collider template");
+            holder.SetActive(false);
+            var template = Child(holder.transform, "Collision shapes");
+            UnityModels.SetTransform(template.transform, offset);
+            var copy = CopyNativeHierarchy(source, template.transform, component => component is Collider);
+            var shipLayer = RequireLayer("Ship");
+            foreach (var collider in copy.GetComponentsInChildren<Collider>(includeInactive: true))
+            {
+                if (collider.isTrigger)
+                {
+                    Object.DestroyImmediate(collider);
+                    continue;
+                }
+                collider.gameObject.layer = shipLayer;
+                collider.gameObject.tag = "ShipFloatingPart";
+            }
+            if (!copy.GetComponentsInChildren<Collider>(includeInactive: true).Any(collider => collider.enabled &&
+                IsActiveBelow(collider.transform, template.transform)))
+            {
+                throw new InvalidDataException("The native collision prefab has no active solid colliders in its authored pose.");
+            }
+            return template;
+        }
+
+        private static bool IsActiveBelow(Transform child, Transform parent)
+        {
+            for (var current = child; current != parent; current = current.parent)
+            {
+                if (!current.gameObject.activeSelf)
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        private static GameObject CopyNativeHierarchy(GameObject source, Transform parent, Func<Component, bool> keep)
+        {
+            var copy = Object.Instantiate(source, parent, false);
+            copy.name = source.name;
+            copy.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+
+            var components = copy.GetComponentsInChildren<Component>(includeInactive: true);
+            for (var index = components.Length - 1; index >= 0; index--)
+            {
+                var component = components[index];
+                if (component != null && component is not Transform && !keep(component))
+                {
+                    Object.DestroyImmediate(component);
+                }
+            }
+            if (copy.GetComponentsInChildren<Component>(includeInactive: true).Any(component =>
+                component != null && component is not Transform && !keep(component)))
+            {
+                throw new InvalidDataException($"Prefab '{source.name}' contains components required by its stock gameplay scripts.");
+            }
+            return copy;
+        }
+
+        private static System.Numerics.Vector3 NumericsVector(Vector3 value) => new(value.x, value.y, value.z);
 
         private void BuildInteraction(PartAsset asset, Transform part, Bounds bounds)
         {
@@ -214,6 +331,11 @@ namespace StellarWorks.Game.Internal
             var root = Child(parent, part.Definition.Id + " collision");
             root.layer = RequireLayer("Ship");
             root.tag = "ShipFloatingPart";
+            if (part.NativeColliderTemplate != null)
+            {
+                Object.Instantiate(part.NativeColliderTemplate, root.transform, false);
+                return root.transform;
+            }
             foreach (var shape in part.Geometry.Boxes)
             {
                 var child = Child(root.transform, "Box");

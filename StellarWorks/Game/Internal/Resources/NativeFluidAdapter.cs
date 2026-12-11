@@ -4,6 +4,7 @@ using Ships.Cables.Fluids;
 using Ships.Interface.Model.Parts;
 using Ships.Interface.Model.Parts.Common;
 using Ships.Interface.Model.Parts.StateTypes;
+using StellarWorks.API;
 using StellarWorks.Gameplay;
 using StellarWorks.Parts;
 using StellarWorks.Resources;
@@ -19,6 +20,8 @@ namespace StellarWorks.Game.Internal.Resources
         private readonly Action<IResourcePort, IResourcePort?, FluidTransferComponent, bool> _changed;
         private readonly Dictionary<PartInstance, Entry> _parts = new();
         private Entry[]? _ordered;
+
+        internal FluidsServerTracker? SettlingTracker { private get; set; }
 
         internal NativeFluidAdapter(WorldView world, NativeNetworkTracker topology,
             Action<IResourcePort, IResourcePort?, FluidTransferComponent, bool> changed, NativeContent content) =>
@@ -38,10 +41,11 @@ namespace StellarWorks.Game.Internal.Resources
             var entry = new Entry(instance, ship, native);
             if (storage != null)
             {
-                _ = RequirePort(storage);
+                var port = RequirePort(storage);
                 entry.Storage = new Tank(_world, instance, storage, _content);
                 NativeTanks.Remove(native);
                 NativeTanks.Add(native, entry.Storage);
+                storage.Fill = (fluid, quantity) => FillTank(entry, storage, port, fluid, quantity);
             }
             if (producer != null)
             {
@@ -63,6 +67,49 @@ namespace StellarWorks.Game.Internal.Resources
 
         private static IResourcePort RequirePort(ResourcePortComponent component) => component.Port ??
             throw new InvalidDataException($"Missing fluid port '{component.SocketId}' on '{component.Part.Definition.Id}'.");
+
+        private float FillTank(Entry entry, FluidStorage storage, IResourcePort port, ContentId fluid, float quantity)
+        {
+            var before = storage.Contents;
+            if (!_world.CanMutate || !port.IsValid || !entry.IsSimulated || before.Quantity >= storage.Capacity ||
+                (before.FluidId is { } existing && existing != fluid) ||
+                _content.TryItem(fluid) is not { isFluid: true, id: > 0 } item)
+            {
+                return 0;
+            }
+
+            FluidGroupServerState? group = null;
+            var socket = new EntityPartSocket(entry.Ship.Id, entry.Native.Id, port.Slot);
+            if (_topology.HasGroup(socket))
+            {
+                if (SettlingTracker is not { } tracker || !tracker.TryGetGroupFromSocket(socket, out group) ||
+                    !CanReceive(group, item.id))
+                {
+                    return 0;
+                }
+                quantity = Math.Min(quantity, group.ReceivingCapacity);
+            }
+
+            var target = Math.Min(storage.Capacity, (double)before.Quantity + quantity);
+            var next = (float)target;
+            if (next > target)
+            {
+                next = BitConverter.Int32BitsToSingle(BitConverter.SingleToInt32Bits(next) - 1);
+            }
+            var added = next - before.Quantity;
+            if (!(added > 0))
+            {
+                return 0;
+            }
+
+            if (group != null)
+            {
+                group.InitialTotalFluid += added;
+                group.FluidItemId = item.id;
+            }
+            storage.Record(_content.FluidReading(item.id, next), storage.NetRate);
+            return added;
+        }
 
         internal void Move(PartInstance instance, TrackedShipServer ship)
         {
@@ -303,7 +350,14 @@ namespace StellarWorks.Game.Internal.Resources
                 }
             }
 
-            internal void Release() => _storage = null;
+            internal void Release()
+            {
+                if (_storage is { } storage)
+                {
+                    storage.Fill = null;
+                    _storage = null;
+                }
+            }
         }
     }
 }

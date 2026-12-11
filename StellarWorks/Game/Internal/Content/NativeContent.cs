@@ -50,6 +50,10 @@ namespace StellarWorks.Game.Internal
         internal IReadOnlyDictionary<ContentId, RecipeDefinition> Recipes => _framework.Content.Recipes.View;
         internal bool HasCustomResearch => _customResearch.Count != 0;
 
+        internal PartSettings? StockPart(ushort id) => _stockPartIds.Contains(id)
+            ? UnityResources.FindObjectsOfTypeAll<PartSettings>().FirstOrDefault(settings => settings != null && settings.id == id && settings.part != null)
+            : null;
+
         internal object Manifest() => _framework.Content.Describe(reference => _icons.Load(reference)?.Digest);
 
         internal void Bind(IReadOnlyList<RegistryMapping> saved, bool fromServer)
